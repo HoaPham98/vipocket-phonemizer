@@ -1,0 +1,645 @@
+use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
+
+use fancy_regex::Regex;
+use serde::Deserialize;
+
+use crate::dict::{has_vi_diacritic, SeaDictionary};
+use crate::normalize::normalize_text;
+use crate::{PhonemizerError, Result, DEFAULT_VOCAB_JSON};
+
+pub const FRONTEND_REVISION: &str = "vipocket-frontend-v1";
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct VocabConfig {
+    pub version: String,
+    pub sample_rate: u32,
+    pub add_blank: bool,
+    pub pad_id: i64,
+    pub bos_id: i64,
+    pub eos_id: i64,
+    pub space_id: i64,
+    pub max_chunk_phonemes: usize,
+    pub max_chunk_chars: usize,
+    pub vocab_size: usize,
+    pub token_to_id: HashMap<String, i64>,
+}
+
+impl VocabConfig {
+    /// Load the frozen `vipocket-v1` vocabulary bundled with the crate.
+    pub fn default_vipocket_v1() -> Result<Self> {
+        Self::from_json_str(DEFAULT_VOCAB_JSON)
+    }
+
+    /// Parse vocabulary config from a JSON string.
+    pub fn from_json_str(json_str: &str) -> Result<Self> {
+        Ok(serde_json::from_str(json_str)?)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrontendChunk {
+    pub text: String,
+    pub phonemes: String,
+    pub tokens: Vec<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhonemizeOutput {
+    pub normalized: String,
+    pub chunks: Vec<FrontendChunk>,
+    pub warnings: Vec<String>,
+}
+
+fn re(pat: &str) -> Regex {
+    Regex::new(pat).expect("valid regex")
+}
+
+static RX_RAW_TOKEN: LazyLock<Regex> =
+    LazyLock::new(|| re(r"[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*|[^\s\p{L}\p{M}]"));
+static RX_STARTS_LETTER: LazyLock<Regex> = LazyLock::new(|| re(r"^\p{L}"));
+static RX_ALL_CAPS_ACRONYM: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Z]{2,5}$"));
+static RX_HAS_NON_VI_LATIN: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)[fjwz]"));
+static RX_SENTENCE_BREAK: LazyLock<Regex> = LazyLock::new(|| re(r"^[.!?;…]$"));
+static RX_ALLOWED_PUNCT: LazyLock<Regex> = LazyLock::new(|| re(r#"^[.,!?;:—…"()“”]$"#));
+static RX_VI_S_ONSET: LazyLock<Regex> = LazyLock::new(|| re(r"^s(?![chklmnptw])"));
+static RX_CAMEL_SPLIT: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})"));
+static RX_LOWER_ALPHA_6_28: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z]{6,28}$"));
+static RX_SPACE_PUNCT: LazyLock<Regex> = LazyLock::new(|| re(r"\s+([.,!?;:…])"));
+static RX_END_STRONG: LazyLock<Regex> = LazyLock::new(|| re(r"[.!?…]$"));
+static RX_END_WEAK: LazyLock<Regex> = LazyLock::new(|| re(r"[,;:]$"));
+
+fn letter_pair(ch: char) -> Option<(&'static str, &'static str)> {
+    Some(match ch {
+        'a' => ("ˌeɪ", "ˈeɪ"),
+        'b' => ("bˌiː", "bˈiː"),
+        'c' => ("sˌiː", "sˈiː"),
+        'd' => ("dˌiː", "dˈiː"),
+        'e' => ("ˌiː", "ˈiː"),
+        'f' => ("ˌɛf", "ˈɛf"),
+        'g' => ("ʤˌiː", "ʤˈiː"),
+        'h' => ("ˌeɪʧ", "ˈeɪʧ"),
+        'i' => ("ˌaɪ", "ˈaɪ"),
+        'j' => ("ʤˌeɪ", "ʤˈeɪ"),
+        'k' => ("kˌeɪ", "kˈeɪ"),
+        'l' => ("ˌɛl", "ˈɛl"),
+        'm' => ("ˌɛm", "ˈɛm"),
+        'n' => ("ˌɛn", "ˈɛn"),
+        'o' => ("ˌoʊ", "ˈoʊ"),
+        'p' => ("pˌiː", "pˈiː"),
+        'q' => ("kjˌuː", "kjˈuː"),
+        'r' => ("ˌɑːɹ", "ˈɑːɹ"),
+        's' => ("ˌɛs", "ˈɛs"),
+        't' => ("tˌiː", "tˈiː"),
+        'u' => ("jˌuː", "jˈuː"),
+        'v' => ("vˌiː", "vˈiː"),
+        'w' => ("dˌʌbəljuː", "dˈʌbəljuː"),
+        'x' => ("ˌɛks", "ˈɛks"),
+        'y' => ("wˌaɪ", "wˈaɪ"),
+        'z' => ("zˌiː", "zˈiː"),
+        _ => return None,
+    })
+}
+
+fn pronunciation_override(lower: &str) -> Option<&'static str> {
+    Some(match lower {
+        "onnx" => "<en>ˈɑːnɪks",
+        "pytorch" => "<en>pˈaɪtɔːɹʧ",
+        "kubernetes" => "<en>kˌuːbɚnˈɛtiːz",
+        "langchain" => "<en>lˈæŋʧeɪn",
+        "langgraph" => "<en>lˈæŋɡɹæf",
+        "langfuse" => "<en>lˈæŋfjuːz",
+        "supabase" => "<en>sˈuːpəbeɪs",
+        "qwen" => "<en>kwˈɛn",
+        "ollama" => "<en>oʊlˈɑːmə",
+        "nemotron" => "<en>nˈɛmətɹɑːn",
+        "groq" => "<en>ɡɹˈɑːk",
+        "runpod" => "<en>ɹˈʌnpɑːd",
+        "chatgpt" => "<en>ʧˈæt ʤˌiːpˌiːtˈiː",
+        "dall-e" => "<en>dˈɑːli",
+        "ios" => "<en>aɪ oʊ ˈɛs",
+        "macos" => "<en>mˈæk oʊ ˈɛs",
+        "wifi" | "wi-fi" => "<en>wˈaɪfaɪ",
+        "json" => "<en>ʤˈeɪsən",
+        "yaml" => "<en>jˈæməl",
+        "toml" => "<en>tˈɑːməl",
+        "oauth" => "<en>oʊ ˈɔːθ",
+        "nginx" => "<en>ˈɛnʤɪn ˈɛks",
+        "antigravity" => "<en>ˌæntiɡɹˈævɪti",
+        "kokoro" => "<en>kˈoʊkəɹoʊ",
+        "vieneu" => "<en>vˌiːˈɛn jˈuː",
+        "vipocket" => "<en>vˌiːpˈɑːkɪt",
+        "ram" => "<en>ɹˈæm",
+        "rom" => "<en>ɹˈɑːm",
+        "sim" => "<en>sˈɪm",
+        "tech" => "<en>tˈɛk",
+        "app" => "<en>ˈæp",
+        "ok" | "okay" => "<en>oʊkˈeɪ",
+        _ => return None,
+    })
+}
+
+static SPELLED_ACRONYMS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    HashSet::from([
+        "cpu", "gpu", "npu", "xpu", "api", "sdk", "tts", "asr", "llm", "nlp", "vad", "wer", "cer",
+        "rtf", "url", "sql", "html", "css", "http", "https", "aws", "gcp", "otp", "adk", "adlc",
+        "apk", "ipa", "pcm", "wav", "fp", "vnd", "usd",
+    ])
+});
+
+static UPPERCASE_SPELLED_ACRONYMS: LazyLock<HashSet<&'static str>> =
+    LazyLock::new(|| HashSet::from(["AI", "UI", "UX", "VC", "IDE", "ID", "INT", "G"]));
+
+#[inline]
+fn is_explicit_spelled_acronym(token: &str) -> bool {
+    let lower = token.to_lowercase();
+    SPELLED_ACRONYMS.contains(lower.as_str()) || UPPERCASE_SPELLED_ACRONYMS.contains(token)
+}
+
+fn spell_letters(word: &str) -> Option<String> {
+    let lower = word.to_lowercase();
+    let chars: Vec<char> = lower.chars().collect();
+    if chars.is_empty() {
+        return None;
+    }
+    let mut parts = Vec::with_capacity(chars.len());
+    for (idx, ch) in chars.iter().enumerate() {
+        let (sec, pri) = letter_pair(*ch)?;
+        parts.push(if idx + 1 == chars.len() { pri } else { sec });
+    }
+    Some(parts.join(" "))
+}
+
+pub fn adapt_phonemes(raw: &str, source_word: &str, is_english: bool) -> String {
+    let mut phones = raw
+        .replace("<en>", "")
+        .replace("</en>", "")
+        .replace("tʃ", "ʧ")
+        .replace("dʒ", "ʤ")
+        .replace("t̪", "t")
+        .replace('ɗ', "d")
+        .replace('ʐ', "ʒ")
+        .replace("e-", "æ")
+        .replace(['\u{032a}', '\u{0329}'], "");
+
+    if !is_english {
+        let mut mapped = String::with_capacity(phones.len());
+        for ch in phones.chars() {
+            match ch {
+                '1' | '7' => mapped.push('→'),
+                '2' => mapped.push('↘'),
+                '3' | 'ɜ' => mapped.push('↗'),
+                '4' => mapped.push('↓'),
+                '5' => mapped.push_str("ʔ↗"),
+                '6' => mapped.push_str("ʔ↓"),
+                _ => mapped.push(ch),
+            }
+        }
+        phones = mapped;
+        let lower = source_word.to_lowercase();
+        if lower.starts_with("th") {
+            phones = phones.replacen('t', "θ", 1);
+        } else if lower.starts_with("tr") {
+            phones = phones.replacen('ʧ', "ʈʂ", 1);
+        } else if lower.starts_with("gi") {
+            phones = phones.replacen('z', "ʝ", 1);
+        } else if RX_VI_S_ONSET.is_match(&lower).unwrap_or(false) {
+            phones = phones.replacen('s', "ʂ", 1);
+        }
+    }
+    phones
+}
+
+fn lookup_en(part: &str, dictionary: &SeaDictionary) -> Result<Option<String>> {
+    if let Some(ov) = pronunciation_override(&part.to_lowercase()) {
+        return Ok(Some(adapt_phonemes(ov, part, true)));
+    }
+    if let Some(res) = dictionary.lookup(part, true)? {
+        if res.is_english {
+            return Ok(Some(adapt_phonemes(&res.raw, part, true)));
+        }
+    }
+    Ok(None)
+}
+
+fn split_joined(part: &str, dictionary: &SeaDictionary) -> Result<Option<String>> {
+    let text = part.to_lowercase();
+    if !RX_LOWER_ALPHA_6_28.is_match(&text).unwrap_or(false) {
+        return Ok(None);
+    }
+    let n = text.len();
+    let mut best: Vec<Option<Vec<String>>> = vec![None; n + 1];
+    best[0] = Some(Vec::new());
+
+    for end in 3..=n {
+        for start in 0..=(end - 3) {
+            let Some(before) = best[start].as_ref() else {
+                continue;
+            };
+            if let Some(cur) = best[end].as_ref() {
+                if cur.len() <= before.len() + 1 {
+                    continue;
+                }
+            }
+            if let Some(reading) = lookup_en(&text[start..end], dictionary)? {
+                let mut cand = before.clone();
+                cand.push(reading);
+                best[end] = Some(cand);
+            }
+        }
+    }
+
+    match &best[n] {
+        Some(found) if found.len() > 1 => Ok(Some(found.join(" "))),
+        _ => Ok(None),
+    }
+}
+
+fn resolve_atom(part: &str, dictionary: &SeaDictionary) -> Result<Option<String>> {
+    let lower = part.to_lowercase();
+    if let Some(ov) = pronunciation_override(&lower) {
+        return Ok(Some(adapt_phonemes(ov, part, true)));
+    }
+    if is_explicit_spelled_acronym(part) || RX_ALL_CAPS_ACRONYM.is_match(part).unwrap_or(false) {
+        return Ok(spell_letters(part));
+    }
+    if let Some(en) = lookup_en(part, dictionary)? {
+        return Ok(Some(en));
+    }
+    split_joined(part, dictionary)
+}
+
+fn split_camel(part: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut last = 0usize;
+    for m_res in RX_CAMEL_SPLIT.find_iter(part) {
+        if let Ok(m) = m_res {
+            if m.start() > last {
+                out.push(&part[last..m.start()]);
+            }
+            last = m.end();
+        }
+    }
+    if last < part.len() {
+        out.push(&part[last..]);
+    }
+    out.into_iter().filter(|s| !s.is_empty()).collect()
+}
+
+fn resolve_camel(part: &str, dictionary: &SeaDictionary) -> Result<Option<String>> {
+    let camel_parts = split_camel(part);
+    if camel_parts.len() <= 1 {
+        return Ok(None);
+    }
+    let mut readings = Vec::with_capacity(camel_parts.len());
+    for cp in camel_parts {
+        let Some(r) = resolve_atom(cp, dictionary)? else {
+            return Ok(None);
+        };
+        readings.push(r);
+    }
+    Ok(Some(readings.join(" ")))
+}
+
+/// Split unknown English compound words into dictionary-known English subwords.
+pub fn compound_reading(word: &str, dictionary: &SeaDictionary) -> Result<Option<String>> {
+    if word.contains('-') {
+        let hyphen_parts: Vec<&str> = word.split('-').filter(|s| !s.is_empty()).collect();
+        if hyphen_parts.len() > 1 {
+            let mut readings = Vec::with_capacity(hyphen_parts.len());
+            let mut all_ok = true;
+            for hp in hyphen_parts {
+                let r = match resolve_atom(hp, dictionary)? {
+                    Some(v) => Some(v),
+                    None => resolve_camel(hp, dictionary)?,
+                };
+                if let Some(v) = r {
+                    readings.push(v);
+                } else {
+                    all_ok = false;
+                    break;
+                }
+            }
+            if all_ok {
+                return Ok(Some(readings.join(" ")));
+            }
+        }
+    }
+
+    if let Some(r) = resolve_camel(word, dictionary)? {
+        return Ok(Some(r));
+    }
+    split_joined(word, dictionary)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LangHint {
+    En,
+    Vi,
+    Ambig,
+    Punct,
+}
+
+fn classify_token_lang(token: &str, dictionary: &SeaDictionary) -> Result<LangHint> {
+    if !RX_STARTS_LETTER.is_match(token).unwrap_or(false) {
+        return Ok(LangHint::Punct);
+    }
+    let lower = token.to_lowercase();
+    if pronunciation_override(&lower).is_some() {
+        return Ok(LangHint::En);
+    }
+    if has_vi_diacritic(token) {
+        return Ok(LangHint::Vi);
+    }
+    if is_explicit_spelled_acronym(token)
+        || RX_ALL_CAPS_ACRONYM.is_match(token).unwrap_or(false)
+    {
+        return Ok(LangHint::En);
+    }
+    if RX_HAS_NON_VI_LATIN.is_match(token).unwrap_or(false) {
+        return Ok(LangHint::En);
+    }
+    if dictionary.is_true_level_homograph(token)? {
+        return Ok(LangHint::Ambig);
+    }
+    if let Some(single) = dictionary.lookup(token, false)? {
+        return Ok(if single.is_english {
+            LangHint::En
+        } else {
+            LangHint::Vi
+        });
+    }
+    Ok(LangHint::En)
+}
+
+fn should_prefer_english_for_homograph(tokens: &[&str], hints: &[LangHint], index: usize) -> bool {
+    let token = tokens[index];
+    if RX_ALL_CAPS_ACRONYM.is_match(token).unwrap_or(false) {
+        return true;
+    }
+
+    let mut en_count = 0usize;
+    let mut vi_count = 0usize;
+    let mut left1_en = false;
+    let mut left2_en = false;
+    let mut right1_en = false;
+    let mut right2_en = false;
+
+    let mut words_seen = 0usize;
+    let mut j = index;
+    while j > 0 && words_seen < 2 {
+        j -= 1;
+        let t = tokens[j];
+        let h = hints[j];
+        if h == LangHint::Punct {
+            if RX_SENTENCE_BREAK.is_match(t).unwrap_or(false) {
+                break;
+            }
+            continue;
+        }
+        words_seen += 1;
+        if h == LangHint::En {
+            en_count += 1;
+            if words_seen == 1 {
+                left1_en = true;
+            } else if words_seen == 2 {
+                left2_en = true;
+            }
+        } else if h == LangHint::Vi {
+            vi_count += 1;
+        }
+    }
+
+    words_seen = 0;
+    let mut k = index + 1;
+    while k < tokens.len() && words_seen < 2 {
+        let t = tokens[k];
+        let h = hints[k];
+        k += 1;
+        if h == LangHint::Punct {
+            if RX_SENTENCE_BREAK.is_match(t).unwrap_or(false) {
+                break;
+            }
+            continue;
+        }
+        words_seen += 1;
+        if h == LangHint::En {
+            en_count += 1;
+            if words_seen == 1 {
+                right1_en = true;
+            } else if words_seen == 2 {
+                right2_en = true;
+            }
+        } else if h == LangHint::Vi {
+            vi_count += 1;
+        }
+    }
+
+    if left1_en && right1_en {
+        return true;
+    }
+    if (left1_en && left2_en) || (right1_en && right2_en) {
+        return true;
+    }
+    if en_count > vi_count {
+        return true;
+    }
+    en_count >= 1 && vi_count == 0
+}
+
+/// Encode an IPA phoneme string into `vipocket-v1` token IDs (`add_blank = true`).
+pub fn encode_phonemes_to_tokens(phonemes: &str, vocab: &VocabConfig) -> Result<Vec<i64>> {
+    let mut codepoint_ids = Vec::with_capacity(phonemes.chars().count());
+    let mut key_buf = [0u8; 4];
+    for ch in phonemes.chars() {
+        let key = ch.encode_utf8(&mut key_buf);
+        let id = vocab.token_to_id.get(key).copied().ok_or_else(|| {
+            PhonemizerError::UnsupportedPhoneme(format!(
+                "Unsupported phoneme {:?} in \"{phonemes}\".",
+                ch.to_string()
+            ))
+        })?;
+        codepoint_ids.push(id);
+    }
+
+    let mut core = Vec::with_capacity(codepoint_ids.len() + 2);
+    core.push(vocab.bos_id);
+    core.extend(codepoint_ids);
+    core.push(vocab.eos_id);
+
+    if !vocab.add_blank {
+        return Ok(core);
+    }
+
+    let mut out = vec![vocab.pad_id; core.len() * 2 + 1];
+    for (i, &id) in core.iter().enumerate() {
+        out[i * 2 + 1] = id;
+    }
+    Ok(out)
+}
+
+fn find_split_index(words: &[String]) -> usize {
+    for rx in [&*RX_END_STRONG, &*RX_END_WEAK] {
+        for i in (1..words.len()).rev() {
+            if rx.is_match(&words[i - 1]).unwrap_or(false) {
+                return i;
+            }
+        }
+    }
+    words.len()
+}
+
+fn clean_joined(items: &[String]) -> String {
+    let joined = items.join(" ");
+    RX_SPACE_PUNCT.replace_all(&joined, "$1").trim().to_string()
+}
+
+/// Normalize, phonemize, and chunk bilingual text into VITS token sequences.
+pub fn phonemize_chunks(
+    text: &str,
+    dictionary: &SeaDictionary,
+    vocab: &VocabConfig,
+) -> Result<PhonemizeOutput> {
+    let normalized = normalize_text(text)?;
+    let mut warnings: Vec<String> = Vec::new();
+    let mut chunks: Vec<FrontendChunk> = Vec::new();
+
+    let raw_tokens: Vec<&str> = RX_RAW_TOKEN
+        .find_iter(&normalized)
+        .filter_map(|m| m.ok().map(|mat| mat.as_str()))
+        .collect();
+
+    let mut hints = Vec::with_capacity(raw_tokens.len());
+    for &t in &raw_tokens {
+        hints.push(classify_token_lang(t, dictionary)?);
+    }
+
+    let max_phonemes = vocab.max_chunk_phonemes;
+    let mut words: Vec<String> = Vec::new();
+    let mut phones: Vec<String> = Vec::new();
+
+    let flush = |count: usize,
+                 words: &mut Vec<String>,
+                 phones: &mut Vec<String>,
+                 chunks: &mut Vec<FrontendChunk>|
+     -> Result<()> {
+        let phoneme_str = clean_joined(&phones[..count]);
+        let text_str = clean_joined(&words[..count]);
+        words.drain(..count);
+        phones.drain(..count);
+        if phoneme_str.is_empty() {
+            return Ok(());
+        }
+        let tokens = encode_phonemes_to_tokens(&phoneme_str, vocab)?;
+        chunks.push(FrontendChunk {
+            text: text_str,
+            phonemes: phoneme_str,
+            tokens,
+        });
+        Ok(())
+    };
+
+    for (idx, &token) in raw_tokens.iter().enumerate() {
+        let lower = token.to_lowercase();
+        let phone_str: String;
+
+        if RX_STARTS_LETTER.is_match(token).unwrap_or(false) {
+            let override_val = pronunciation_override(&lower);
+            let explicit_spelled = is_explicit_spelled_acronym(token);
+            let is_spelled_acronym = override_val.is_none()
+                && (explicit_spelled || RX_ALL_CAPS_ACRONYM.is_match(token).unwrap_or(false));
+
+            if let Some(ov) = override_val {
+                phone_str = adapt_phonemes(ov, token, true);
+            } else if is_spelled_acronym {
+                let dict_en = dictionary.lookup(token, true)?;
+                if !explicit_spelled
+                    && dict_en
+                        .as_ref()
+                        .is_some_and(|d| d.is_english && !d.is_common)
+                {
+                    phone_str = adapt_phonemes(&dict_en.unwrap().raw, token, true);
+                } else {
+                    phone_str = spell_letters(token).unwrap_or_default();
+                }
+            } else {
+                let prefer_en = if hints[idx] == LangHint::Ambig {
+                    should_prefer_english_for_homograph(&raw_tokens, &hints, idx)
+                } else {
+                    false
+                };
+                if prefer_en && lower == "a" {
+                    phone_str = "ɐ".to_string();
+                } else if let Some(found) = dictionary.lookup(token, prefer_en)? {
+                    phone_str = adapt_phonemes(&found.raw, token, found.is_english);
+                } else if let Some(compound) = compound_reading(token, dictionary)? {
+                    phone_str = compound;
+                } else {
+                    warnings.push(format!("Spelled OOV token: {token}"));
+                    let spelled = spell_letters(token).unwrap_or_default();
+                    if spelled.is_empty() {
+                        warnings.push(format!("Skipped unpronounceable token: {token}"));
+                        continue;
+                    }
+                    phone_str = spelled;
+                }
+            }
+        } else if RX_ALLOWED_PUNCT.is_match(token).unwrap_or(false) {
+            phone_str = token.to_string();
+        } else {
+            warnings.push(format!("Ignored symbol: {token}"));
+            continue;
+        }
+
+        if phone_str.chars().count() > max_phonemes {
+            return Err(PhonemizerError::InvalidInput(format!(
+                "Single token \"{token}\" exceeds max_chunk_phonemes ({max_phonemes})."
+            )));
+        }
+
+        while !words.is_empty() {
+            let next_phones_len = phones.iter().map(|s| s.chars().count()).sum::<usize>()
+                + phones.len() // spaces between items
+                + phone_str.chars().count();
+            let next_words_chars = words.iter().map(|s| s.encode_utf16().count()).sum::<usize>()
+                + words.len()
+                + token.encode_utf16().count();
+            if next_phones_len > max_phonemes || next_words_chars > vocab.max_chunk_chars {
+                let split_idx = find_split_index(&words);
+                flush(split_idx, &mut words, &mut phones, &mut chunks)?;
+            } else {
+                break;
+            }
+        }
+
+        words.push(token.to_string());
+        phones.push(phone_str);
+
+        if RX_SENTENCE_BREAK.is_match(token).unwrap_or(false) {
+            let words_chars = words.iter().map(|s| s.encode_utf16().count()).sum::<usize>()
+                + words.len().saturating_sub(1);
+            if words_chars >= 120 {
+                let len = words.len();
+                flush(len, &mut words, &mut phones, &mut chunks)?;
+            }
+        }
+    }
+
+    let rem = words.len();
+    flush(rem, &mut words, &mut phones, &mut chunks)?;
+
+    if chunks.is_empty() {
+        chunks.push(FrontendChunk {
+            text: ".".to_string(),
+            phonemes: ".".to_string(),
+            tokens: encode_phonemes_to_tokens(".", vocab)?,
+        });
+    }
+
+    Ok(PhonemizeOutput {
+        normalized,
+        chunks,
+        warnings,
+    })
+}

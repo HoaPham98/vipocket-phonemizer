@@ -1,0 +1,63 @@
+# vipocket-phonemizer
+
+Bilingual **Vietnamese–English** G2P phonemizer and VITS tokenizer for **[ViPocket-TTS v1](https://huggingface.co/mahpaoh/ViPocket-TTS-v1)**, with **1:1 Rust and TypeScript (Node 22+) parity** verified against 66 golden test cases (`test_cases.json`).
+
+## Features
+
+- **Pure Rust (`vipocket-phonemizer`):** Reads `sea_g2p.bin` (`SEAP v2` binary dictionary) directly with zero Python/Node runtime dependencies — ready for Rust + Flutter (`flutter_rust_bridge`), mobile, and desktop apps.
+- **Zero-dependency TypeScript (`ts/`):** Runs natively on Node 22+ (`node ts/cli.ts`).
+- **Frozen `vipocket-v1` Vocabulary (`vocab.json`):** 84 IPA phoneme tokens with `add_blank = true` (`[0, bos, 0, p1, 0, ..., eos, 0]`) and automatic chunking (`<= 240` phonemes / `<= 400` chars).
+- **Bilingual Rules:**
+  - Deterministic ±2-word context disambiguation for 231 VI–EN homographs.
+  - English article `"a"` → `/ɐ/`, stressed spelled acronyms (`API` → `ˌeɪ pˌiː ˈaɪ`), hyphen/CamelCase/DP compound splitting, and Vietnamese number/date/time/unit normalization.
+
+## Dictionary Setup (`sea_g2p.bin`)
+
+Download `sea_g2p.bin` (`Apache-2.0`, ≈62.8 MB) from [`pnnbao97/sea-g2p` (v0.11.0)](https://github.com/pnnbao97/sea-g2p/releases/tag/v0.11.0) and place it in your project or pass its path at runtime.
+
+## Rust Usage
+
+Add to `Cargo.toml`:
+
+```toml
+[dependencies]
+vipocket-phonemizer = { git = "https://github.com/HoaPham98/vipocket-phonemizer" }
+```
+
+Example:
+
+```rust
+use std::path::Path;
+use vipocket_phonemizer::{phonemize_chunks, SeaDictionary, VocabConfig};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dict = SeaDictionary::from_file(Path::new("sea_g2p.bin"))?;
+    let vocab = VocabConfig::default_vipocket_v1()?;
+
+    let out = phonemize_chunks("Bạn cần kiểm tra lại API key trong phần settings.", &dict, &vocab)?;
+    for chunk in &out.chunks {
+        println!("text: {}", chunk.text);
+        println!("phonemes: {}", chunk.phonemes);
+        println!("tokens ({}): {:?}", chunk.tokens.len(), &chunk.tokens[..10.min(chunk.tokens.len())]);
+    }
+    Ok(())
+}
+```
+
+## TypeScript (Node 22+) Usage
+
+```bash
+node ts/cli.ts --dict sea_g2p.bin --vocab vocab.json --text "Bạn cần kiểm tra lại API key trong phần settings."
+node ts/cli.ts --dict sea_g2p.bin --vocab vocab.json --test test_cases.json
+```
+
+## ONNX Model Weights
+
+Pair the token IDs emitted by `vipocket-phonemizer` with the ONNX models at [`mahpaoh/ViPocket-TTS-v1`](https://huggingface.co/mahpaoh/ViPocket-TTS-v1) (`24 kHz`, recommended `scales = [0.667, 1.0, 0.45]`).
+
+## License & Attribution
+
+Licensed under **Apache License 2.0** (`LICENSE`).
+
+- `SEAP v2` binary dictionary format: [`pnnbao97/sea-g2p`](https://github.com/pnnbao97/sea-g2p) (Apache-2.0)
+- Compound splitter & normalizer reference: [`loanhviet/Kokoro-Vietnamese-Lite`](https://huggingface.co/loanhviet/Kokoro-Vietnamese-Lite) (Apache-2.0)

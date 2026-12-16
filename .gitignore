@@ -1,0 +1,6 @@
+/target/
+Cargo.lock
+sea_g2p.bin
+*.bin
+.DS_Store
+Thumbs.db

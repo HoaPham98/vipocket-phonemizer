@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  parity-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download sea_g2p.bin (v0.11.0, Apache-2.0)
+        run: |
+          curl -fL -o sea_g2p.bin https://github.com/pnnbao97/sea-g2p/releases/download/v0.11.0/sea_g2p.bin
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run TypeScript 66/66 golden parity suite
+        run: |
+          node ts/cli.ts --dict sea_g2p.bin --vocab vocab.json --test test_cases.json
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Rust 66/66 golden parity tests
+        env:
+          SEA_G2P_BIN: ${{ github.workspace }}/sea_g2p.bin
+        run: |
+          cargo test --release
