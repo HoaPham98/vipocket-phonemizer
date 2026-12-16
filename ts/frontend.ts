@@ -17,7 +17,7 @@
 
 import { normalizeText } from './normalize_text.ts';
 
-export const FRONTEND_REVISION = 'vipocket-frontend-v1';
+export const FRONTEND_REVISION = 'vipocket-frontend-v1.0.1';
 
 export interface VocabConfig {
   readonly version: string;
@@ -499,12 +499,20 @@ export function phonemizeChunks(
 
   const joinedLen = (items: readonly string[]): number => Array.from(items.join(' ')).length;
 
+  const ensureTerminalPunct = (s: string): string => {
+    if (!s) return s;
+    if (/[.!?…]["”)]*$/u.test(s)) return s;
+    if (/[,;:]+$/u.test(s)) return s.replace(/[,;:]+$/u, '.');
+    return `${s}.`;
+  };
+
   const flush = (count = words.length): void => {
-    const phonemeStr = phones.slice(0, count).join(' ').replace(/\s+([.,!?;:…])/gu, '$1').trim();
+    let phonemeStr = phones.slice(0, count).join(' ').replace(/\s+([.,!?;:…])/gu, '$1').trim();
     const textStr = words.slice(0, count).join(' ').replace(/\s+([.,!?;:…])/gu, '$1').trim();
     words = words.slice(count);
     phones = phones.slice(count);
     if (!phonemeStr) return;
+    phonemeStr = ensureTerminalPunct(phonemeStr);
     chunks.push({
       text: textStr,
       phonemes: phonemeStr,

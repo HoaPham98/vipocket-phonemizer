@@ -8,7 +8,7 @@ use crate::dict::{has_vi_diacritic, SeaDictionary};
 use crate::normalize::normalize_text;
 use crate::{PhonemizerError, Result, DEFAULT_VOCAB_JSON};
 
-pub const FRONTEND_REVISION: &str = "vipocket-frontend-v1";
+pub const FRONTEND_REVISION: &str = "vipocket-frontend-v1.0.1";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct VocabConfig {
@@ -69,6 +69,18 @@ static RX_LOWER_ALPHA_6_28: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z]{6,28}
 static RX_SPACE_PUNCT: LazyLock<Regex> = LazyLock::new(|| re(r"\s+([.,!?;:…])"));
 static RX_END_STRONG: LazyLock<Regex> = LazyLock::new(|| re(r"[.!?…]$"));
 static RX_END_WEAK: LazyLock<Regex> = LazyLock::new(|| re(r"[,;:]$"));
+static RX_END_TERMINAL: LazyLock<Regex> = LazyLock::new(|| re(r#"[.!?…]["”)]*$"#));
+static RX_END_CLAUSE_PUNCT: LazyLock<Regex> = LazyLock::new(|| re(r"[,;:]+$"));
+
+fn ensure_terminal_punct(s: String) -> String {
+    if s.is_empty() || RX_END_TERMINAL.is_match(&s).unwrap_or(false) {
+        return s;
+    }
+    if RX_END_CLAUSE_PUNCT.is_match(&s).unwrap_or(false) {
+        return RX_END_CLAUSE_PUNCT.replace(&s, ".").into_owned();
+    }
+    format!("{s}.")
+}
 
 fn letter_pair(ch: char) -> Option<(&'static str, &'static str)> {
     Some(match ch {
@@ -524,13 +536,14 @@ pub fn phonemize_chunks(
                  phones: &mut Vec<String>,
                  chunks: &mut Vec<FrontendChunk>|
      -> Result<()> {
-        let phoneme_str = clean_joined(&phones[..count]);
+        let mut phoneme_str = clean_joined(&phones[..count]);
         let text_str = clean_joined(&words[..count]);
         words.drain(..count);
         phones.drain(..count);
         if phoneme_str.is_empty() {
             return Ok(());
         }
+        phoneme_str = ensure_terminal_punct(phoneme_str);
         let tokens = encode_phonemes_to_tokens(&phoneme_str, vocab)?;
         chunks.push(FrontendChunk {
             text: text_str,
