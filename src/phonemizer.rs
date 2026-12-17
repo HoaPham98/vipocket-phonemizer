@@ -8,7 +8,7 @@ use crate::dict::{has_vi_diacritic, SeaDictionary};
 use crate::normalize::normalize_text;
 use crate::{PhonemizerError, Result, DEFAULT_VOCAB_JSON};
 
-pub const FRONTEND_REVISION: &str = "vipocket-frontend-v1.0.1";
+pub const FRONTEND_REVISION: &str = "vipocket-frontend-v2.0.0";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct VocabConfig {
@@ -59,14 +59,19 @@ static RX_RAW_TOKEN: LazyLock<Regex> =
     LazyLock::new(|| re(r"[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*|[^\s\p{L}\p{M}]"));
 static RX_STARTS_LETTER: LazyLock<Regex> = LazyLock::new(|| re(r"^\p{L}"));
 static RX_ALL_CAPS_ACRONYM: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Z]{2,5}$"));
+static RX_PLURAL_ACRONYM: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Z]{2,5}s$"));
 static RX_HAS_NON_VI_LATIN: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)[fjwz]"));
 static RX_SENTENCE_BREAK: LazyLock<Regex> = LazyLock::new(|| re(r"^[.!?;…]$"));
-static RX_ALLOWED_PUNCT: LazyLock<Regex> = LazyLock::new(|| re(r#"^[.,!?;:—…"()“”]$"#));
+static RX_SILENT_DELIMITERS: LazyLock<Regex> = LazyLock::new(|| re(r#"^["“”()]+$"#));
+static RX_ALLOWED_PUNCT: LazyLock<Regex> = LazyLock::new(|| re(r"^[.,!?;:—…]$"));
 static RX_VI_S_ONSET: LazyLock<Regex> = LazyLock::new(|| re(r"^s(?![chklmnptw])"));
 static RX_CAMEL_SPLIT: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})"));
 static RX_LOWER_ALPHA_6_28: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z]{6,28}$"));
 static RX_SPACE_PUNCT: LazyLock<Regex> = LazyLock::new(|| re(r"\s+([.,!?;:…])"));
+static RX_QUOTE_PUNCT: LazyLock<Regex> = LazyLock::new(|| re(r#"([.!?…])\s+(["”)])"#));
+static RX_ANY_PUNCT_TOKEN: LazyLock<Regex> = LazyLock::new(|| re(r"^[.,!?;:—]$"));
+static RX_STARTS_UPPER_LETTER: LazyLock<Regex> = LazyLock::new(|| re(r"^\p{Lu}"));
 static RX_END_STRONG: LazyLock<Regex> = LazyLock::new(|| re(r"[.!?…]$"));
 static RX_END_WEAK: LazyLock<Regex> = LazyLock::new(|| re(r"[,;:]$"));
 static RX_END_TERMINAL: LazyLock<Regex> = LazyLock::new(|| re(r#"[.!?…]["”)]*$"#));
@@ -142,6 +147,13 @@ fn pronunciation_override(lower: &str) -> Option<&'static str> {
         "kokoro" => "<en>kˈoʊkəɹoʊ",
         "vieneu" => "<en>vˌiːˈɛn jˈuː",
         "vipocket" => "<en>vˌiːpˈɑːkɪt",
+        "vocos" => "<en>vˈoʊkoʊs",
+        "matcha" => "<en>mˈɑːʧə",
+        "onnxruntime" => "<en>ˈɑːnɪks ɹˈʌntaɪm",
+        "xnnpack" => "<en>ˌɛksˌɛnˈɛn pˈæk",
+        "phonemizer" => "<en>fˈoʊnəmˌaɪzɚ",
+        "vits" => "<en>vˈɪts",
+        "vits2" => "<en>vˈɪts tˈuː",
         "ram" => "<en>ɹˈæm",
         "rom" => "<en>ɹˈɑːm",
         "sim" => "<en>sˈɪm",
@@ -183,6 +195,59 @@ fn spell_letters(word: &str) -> Option<String> {
     Some(parts.join(" "))
 }
 
+fn extra_homograph(lower: &str) -> Option<&'static str> {
+    Some(match lower {
+        "run" => "<en>ɹˈʌn",
+        "ran" => "<en>ɹˈæn",
+        "hang" => "<en>hˈæŋ",
+        "hung" => "<en>hˈʌŋ",
+        "rang" => "<en>ɹˈæŋ",
+        "rung" => "<en>ɹˈʌŋ",
+        "dim" => "<en>dˈɪm",
+        "ray" => "<en>ɹˈeɪ",
+        "tin" => "<en>tˈɪn",
+        "nun" => "<en>nˈʌn",
+        _ => return None,
+    })
+}
+
+fn is_en_phrase_starter(lower: &str) -> bool {
+    matches!(
+        lower,
+        "a" | "an"
+            | "the"
+            | "in"
+            | "on"
+            | "at"
+            | "to"
+            | "for"
+            | "of"
+            | "by"
+            | "from"
+            | "with"
+            | "as"
+            | "is"
+            | "are"
+            | "was"
+            | "were"
+            | "be"
+            | "do"
+            | "get"
+            | "set"
+            | "can"
+            | "may"
+            | "will"
+    )
+}
+
+fn plural_acronym_suffix(last_char: char) -> &'static str {
+    match last_char.to_ascii_uppercase() {
+        'F' => "s",
+        'S' | 'X' | 'H' => "ɪz",
+        _ => "z",
+    }
+}
+
 pub fn adapt_phonemes(raw: &str, source_word: &str, is_english: bool) -> String {
     let mut phones = raw
         .replace("<en>", "")
@@ -193,7 +258,11 @@ pub fn adapt_phonemes(raw: &str, source_word: &str, is_english: bool) -> String 
         .replace('ɗ', "d")
         .replace('ʐ', "ʒ")
         .replace("e-", "æ")
-        .replace(['\u{032a}', '\u{0329}'], "");
+        .replace(['\u{032a}', '\u{0329}'], "")
+        .replace('r', "ɹ")
+        .replace('ç', "k")
+        .replace('ɬ', "l")
+        .replace(['\u{02b2}', '\u{0303}'], "");
 
     if !is_english {
         let mut mapped = String::with_capacity(phones.len());
@@ -366,13 +435,14 @@ fn classify_token_lang(token: &str, dictionary: &SeaDictionary) -> Result<LangHi
     }
     if is_explicit_spelled_acronym(token)
         || RX_ALL_CAPS_ACRONYM.is_match(token).unwrap_or(false)
+        || RX_PLURAL_ACRONYM.is_match(token).unwrap_or(false)
     {
         return Ok(LangHint::En);
     }
     if RX_HAS_NON_VI_LATIN.is_match(token).unwrap_or(false) {
         return Ok(LangHint::En);
     }
-    if dictionary.is_true_level_homograph(token)? {
+    if extra_homograph(&lower).is_some() || dictionary.is_true_level_homograph(token)? {
         return Ok(LangHint::Ambig);
     }
     if let Some(single) = dictionary.lookup(token, false)? {
@@ -390,13 +460,16 @@ fn should_prefer_english_for_homograph(tokens: &[&str], hints: &[LangHint], inde
     if RX_ALL_CAPS_ACRONYM.is_match(token).unwrap_or(false) {
         return true;
     }
+    let lower = token.to_lowercase();
 
     let mut en_count = 0usize;
     let mut vi_count = 0usize;
     let mut left1_en = false;
     let mut left2_en = false;
+    let mut left1_vi = false;
     let mut right1_en = false;
     let mut right2_en = false;
+    let mut right1_vi = false;
 
     let mut words_seen = 0usize;
     let mut j = index;
@@ -420,6 +493,9 @@ fn should_prefer_english_for_homograph(tokens: &[&str], hints: &[LangHint], inde
             }
         } else if h == LangHint::Vi {
             vi_count += 1;
+            if words_seen == 1 {
+                left1_vi = true;
+            }
         }
     }
 
@@ -445,19 +521,53 @@ fn should_prefer_english_for_homograph(tokens: &[&str], hints: &[LangHint], inde
             }
         } else if h == LangHint::Vi {
             vi_count += 1;
+            if words_seen == 1 {
+                right1_vi = true;
+            }
         }
     }
 
+    let can_start_right_en_phrase = is_en_phrase_starter(&lower)
+        || (token.chars().count() == 1
+            && token.chars().next().is_some_and(|c| c.is_ascii_uppercase()));
     if left1_en && right1_en {
         return true;
     }
-    if (left1_en && left2_en) || (right1_en && right2_en) {
+    if left1_en && left2_en && !right1_vi {
         return true;
+    }
+    if right1_en && right2_en && (!left1_vi || can_start_right_en_phrase) {
+        return true;
+    }
+    if left1_vi && !can_start_right_en_phrase && vi_count >= 1 && en_count <= 2 {
+        return false;
     }
     if en_count > vi_count {
         return true;
     }
     en_count >= 1 && vi_count == 0
+}
+
+fn resolve_homograph_preferences(tokens: &[&str], raw_hints: &[LangHint]) -> Vec<bool> {
+    let mut effective_hints = raw_hints.to_vec();
+    let mut prefer_english = vec![false; tokens.len()];
+
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for i in 0..tokens.len() {
+            if effective_hints[i] != LangHint::Ambig {
+                continue;
+            }
+            if should_prefer_english_for_homograph(tokens, &effective_hints, i) {
+                prefer_english[i] = true;
+                effective_hints[i] = LangHint::En;
+                changed = true;
+            }
+        }
+    }
+
+    prefer_english
 }
 
 /// Encode an IPA phoneme string into `vipocket-v1` token IDs (`add_blank = true`).
@@ -504,7 +614,43 @@ fn find_split_index(words: &[String]) -> usize {
 
 fn clean_joined(items: &[String]) -> String {
     let joined = items.join(" ");
-    RX_SPACE_PUNCT.replace_all(&joined, "$1").trim().to_string()
+    let no_sp = RX_SPACE_PUNCT.replace_all(&joined, "$1");
+    RX_QUOTE_PUNCT
+        .replace_all(&no_sp, "$1$2")
+        .trim()
+        .to_string()
+}
+
+fn resolve_ellipsis_punct(
+    raw_tokens: &[&str],
+    idx: usize,
+    phones: &[String],
+    quote_open_after_prev: bool,
+) -> Option<&'static str> {
+    let prev_phone = phones.last()?;
+    if RX_ANY_PUNCT_TOKEN.is_match(prev_phone).unwrap_or(false) {
+        return None;
+    }
+    if quote_open_after_prev {
+        if let Some(&immediate_next) = raw_tokens.get(idx + 1) {
+            if immediate_next == "\"" || immediate_next == "”" {
+                return Some(".");
+            }
+        }
+    }
+    let next_visible = raw_tokens[(idx + 1)..]
+        .iter()
+        .copied()
+        .find(|cand| !RX_SILENT_DELIMITERS.is_match(cand).unwrap_or(false));
+    let Some(next_tok) = next_visible else {
+        return Some(".");
+    };
+    if RX_SENTENCE_BREAK.is_match(next_tok).unwrap_or(false)
+        || RX_STARTS_UPPER_LETTER.is_match(next_tok).unwrap_or(false)
+    {
+        return Some(".");
+    }
+    Some(",")
 }
 
 /// Normalize, phonemize, and chunk bilingual text into VITS token sequences.
@@ -526,10 +672,13 @@ pub fn phonemize_chunks(
     for &t in &raw_tokens {
         hints.push(classify_token_lang(t, dictionary)?);
     }
+    let prefer_english_flags = resolve_homograph_preferences(&raw_tokens, &hints);
 
     let max_phonemes = vocab.max_chunk_phonemes;
     let mut words: Vec<String> = Vec::new();
     let mut phones: Vec<String> = Vec::new();
+    let mut in_straight_quote = false;
+    let mut in_curly_quote = false;
 
     let flush = |count: usize,
                  words: &mut Vec<String>,
@@ -555,16 +704,38 @@ pub fn phonemize_chunks(
 
     for (idx, &token) in raw_tokens.iter().enumerate() {
         let lower = token.to_lowercase();
+        let mut spoken_token: &str = token;
         let phone_str: String;
 
-        if RX_STARTS_LETTER.is_match(token).unwrap_or(false) {
+        if RX_SILENT_DELIMITERS.is_match(token).unwrap_or(false) {
+            if token == "\"" {
+                in_straight_quote = !in_straight_quote;
+            } else if token == "“" {
+                in_curly_quote = true;
+            } else if token == "”" {
+                in_curly_quote = false;
+            }
+            continue;
+        } else if RX_STARTS_LETTER.is_match(token).unwrap_or(false) {
             let override_val = pronunciation_override(&lower);
             let explicit_spelled = is_explicit_spelled_acronym(token);
             let is_spelled_acronym = override_val.is_none()
                 && (explicit_spelled || RX_ALL_CAPS_ACRONYM.is_match(token).unwrap_or(false));
+            let is_plural_acronym =
+                override_val.is_none() && RX_PLURAL_ACRONYM.is_match(token).unwrap_or(false);
 
             if let Some(ov) = override_val {
                 phone_str = adapt_phonemes(ov, token, true);
+            } else if is_plural_acronym {
+                let stem = &token[..token.len() - 1];
+                let stem_lower = stem.to_lowercase();
+                let base_phones = if let Some(stem_ov) = pronunciation_override(&stem_lower) {
+                    adapt_phonemes(stem_ov, stem, true)
+                } else {
+                    spell_letters(stem).unwrap_or_default()
+                };
+                let last_ch = stem.chars().last().unwrap_or('A');
+                phone_str = format!("{base_phones}{}", plural_acronym_suffix(last_ch));
             } else if is_spelled_acronym {
                 let dict_en = dictionary.lookup(token, true)?;
                 if !explicit_spelled
@@ -577,13 +748,16 @@ pub fn phonemize_chunks(
                     phone_str = spell_letters(token).unwrap_or_default();
                 }
             } else {
-                let prefer_en = if hints[idx] == LangHint::Ambig {
-                    should_prefer_english_for_homograph(&raw_tokens, &hints, idx)
+                let prefer_en = prefer_english_flags.get(idx).copied().unwrap_or(false);
+                let extra_homo = if prefer_en {
+                    extra_homograph(&lower)
                 } else {
-                    false
+                    None
                 };
                 if prefer_en && lower == "a" {
                     phone_str = "ɐ".to_string();
+                } else if let Some(eh) = extra_homo {
+                    phone_str = adapt_phonemes(eh, token, true);
                 } else if let Some(found) = dictionary.lookup(token, prefer_en)? {
                     phone_str = adapt_phonemes(&found.raw, token, found.is_english);
                 } else if let Some(compound) = compound_reading(token, dictionary)? {
@@ -598,6 +772,14 @@ pub fn phonemize_chunks(
                     phone_str = spelled;
                 }
             }
+        } else if token == "…" {
+            let Some(resolved) =
+                resolve_ellipsis_punct(&raw_tokens, idx, &phones, in_straight_quote || in_curly_quote)
+            else {
+                continue;
+            };
+            spoken_token = resolved;
+            phone_str = resolved.to_string();
         } else if RX_ALLOWED_PUNCT.is_match(token).unwrap_or(false) {
             phone_str = token.to_string();
         } else {
@@ -607,7 +789,7 @@ pub fn phonemize_chunks(
 
         if phone_str.chars().count() > max_phonemes {
             return Err(PhonemizerError::InvalidInput(format!(
-                "Single token \"{token}\" exceeds max_chunk_phonemes ({max_phonemes})."
+                "Single token \"{spoken_token}\" exceeds max_chunk_phonemes ({max_phonemes})."
             )));
         }
 
@@ -617,7 +799,7 @@ pub fn phonemize_chunks(
                 + phone_str.chars().count();
             let next_words_chars = words.iter().map(|s| s.encode_utf16().count()).sum::<usize>()
                 + words.len()
-                + token.encode_utf16().count();
+                + spoken_token.encode_utf16().count();
             if next_phones_len > max_phonemes || next_words_chars > vocab.max_chunk_chars {
                 let split_idx = find_split_index(&words);
                 flush(split_idx, &mut words, &mut phones, &mut chunks)?;
@@ -626,10 +808,10 @@ pub fn phonemize_chunks(
             }
         }
 
-        words.push(token.to_string());
+        words.push(spoken_token.to_string());
         phones.push(phone_str);
 
-        if RX_SENTENCE_BREAK.is_match(token).unwrap_or(false) {
+        if RX_SENTENCE_BREAK.is_match(spoken_token).unwrap_or(false) {
             let words_chars = words.iter().map(|s| s.encode_utf16().count()).sum::<usize>()
                 + words.len().saturating_sub(1);
             if words_chars >= 120 {

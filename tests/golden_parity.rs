@@ -1,7 +1,10 @@
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use vipocket_phonemizer::{phonemize_chunks, SeaDictionary, VocabConfig};
+use vipocket_phonemizer::{
+    adapt_phonemes, phonemize_chunks, SeaDictionary, VocabConfig, FRONTEND_REVISION,
+    NORMALIZER_REVISION,
+};
 
 #[derive(Debug, Deserialize)]
 struct ExpectedChunk {
@@ -26,6 +29,8 @@ struct GoldenTestCase {
 
 #[derive(Debug, Deserialize)]
 struct GoldenTestFile {
+    frontend_revision: String,
+    normalizer_revision: String,
     cases: Vec<GoldenTestCase>,
 }
 
@@ -50,13 +55,15 @@ fn locate_sea_g2p_bin() -> PathBuf {
 }
 
 #[test]
-fn golden_66_parity() {
+fn golden_v2_parity() {
     let dict_path = locate_sea_g2p_bin();
     let dict = SeaDictionary::from_file(&dict_path).expect("load sea_g2p.bin");
     let vocab = VocabConfig::default_vipocket_v1().expect("load vocab.json");
     let suite: GoldenTestFile =
         serde_json::from_str(include_str!("../test_cases.json")).expect("parse test_cases.json");
 
+    assert_eq!(suite.frontend_revision, FRONTEND_REVISION);
+    assert_eq!(suite.normalizer_revision, NORMALIZER_REVISION);
     assert!(!suite.cases.is_empty(), "test_cases.json must not be empty");
 
     for tc in &suite.cases {
@@ -138,4 +145,29 @@ fn golden_66_parity() {
         }
     }
     println!("Verified {}/{} golden parity cases!", suite.cases.len(), suite.cases.len());
+}
+
+#[test]
+fn sea_g2p_single_emits_no_zero_occurrence_tokens() {
+    let dict_path = locate_sea_g2p_bin();
+    let dict = SeaDictionary::from_file(&dict_path).expect("load sea_g2p.bin");
+    let vocab = VocabConfig::default_vipocket_v1().expect("load vocab.json");
+    let forbidden = ['r', 'ç', 'ɬ', 'ʲ', '\u{0303}', 'ʰ', 'ɯ', 'ɤ', 'ʋ'];
+    let mut key_buf = [0u8; 4];
+
+    for entry in dict.iter_single() {
+        let (word, raw) = entry.expect("valid lexicon entry");
+        let adapted = adapt_phonemes(raw, word, raw.starts_with("<en>"));
+        for ch in adapted.chars() {
+            assert!(
+                !forbidden.contains(&ch),
+                "Forbidden 0-occurrence phoneme {ch:?} in {word} -> {adapted}"
+            );
+            let k = ch.encode_utf8(&mut key_buf);
+            assert!(
+                vocab.token_to_id.contains_key(k),
+                "Unknown phoneme {ch:?} not in vocab.json for {word} -> {adapted}"
+            );
+        }
+    }
 }

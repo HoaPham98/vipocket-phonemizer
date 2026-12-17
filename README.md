@@ -1,15 +1,16 @@
 # vipocket-phonemizer
 
-Bilingual **Vietnamese–English** G2P phonemizer and VITS tokenizer for **[ViPocket-TTS v1](https://huggingface.co/mahpaoh/ViPocket-TTS-v1)**, with **1:1 Rust and TypeScript (Node 22+) parity** verified against 66 golden test cases (`test_cases.json`).
+Bilingual **Vietnamese–English** G2P phonemizer and VITS tokenizer for **[ViPocket-TTS](https://huggingface.co/mahpaoh/ViPocket-TTS-v1)** (`vipocket-frontend-v2.0.0` / `vipocket-normalizer-v2`), with **1:1 Rust and TypeScript (Node 22+) parity** verified against 93 golden test cases (`test_cases.json`).
 
 ## Features
 
 - **Pure Rust (`vipocket-phonemizer`):** Reads `sea_g2p.bin` (`SEAP v2` binary dictionary) directly with zero Python/Node runtime dependencies — ready for Rust + Flutter (`flutter_rust_bridge`), mobile, and desktop apps.
 - **Zero-dependency TypeScript (`ts/`):** Runs natively on Node 22+ (`node ts/cli.ts`).
-- **Frozen `vipocket-v1` Vocabulary (`vocab.json`):** 84 IPA phoneme tokens with `add_blank = true` (`[0, bos, 0, p1, 0, ..., eos, 0]`) and automatic chunking (`<= 240` phonemes / `<= 400` chars).
-- **Bilingual Rules:**
-  - Deterministic ±2-word context disambiguation for 231 VI–EN homographs.
-  - English article `"a"` → `/ɐ/`, stressed spelled acronyms (`API` → `ˌeɪ pˌiː ˈaɪ`), hyphen/CamelCase/DP compound splitting, and Vietnamese number/date/time/unit normalization.
+- **Frozen `vipocket-v1` Vocabulary (`vocab.json`):** 84 IPA phoneme tokens with `add_blank = true` (`[0, bos, 0, p1, 0, ..., eos, 0]`) and automatic chunking (`<= 240` phonemes / `<= 240` chars), keeping 100% backward compatibility with `v1` models.
+- **Bilingual Rules (v2):**
+  - Deterministic ±2-word asymmetric context disambiguation + iterative sentence propagation for 231 `common` homographs and `EXTRA_HOMOGRAPHS` (`run`, `ran`, `hang`, `hung`, `rang`, `rung`, `dim`, `ray`, `tin`, `nun`).
+  - Quote-block-preserving language-aware English/Vietnamese number, decimal, version, unit, and currency expansion plus Vietnamese contextual Roman numerals (`I..XXX`).
+  - English article `"a"` → `/ɐ/`, spelled plural acronyms (`APIs` `/z/`, `PDFs` `/s/`, `OSs` `/ɪz/`), rare phoneme mapping (`r→ɹ`, `ç→k`, `ɬ→l`, strip `ʲ`/`̃`), silent visual quotes/parens, and normalized ellipsis (`…` → `.`/`,`).
 
 ## Dictionary Setup (`sea_g2p.bin`)
 

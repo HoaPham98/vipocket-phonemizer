@@ -8,7 +8,7 @@ pub mod normalize;
 pub mod phonemizer;
 
 pub use dict::{DictLookupResult, SeaDictionary};
-pub use normalize::{vietnamese_integer, NORMALIZER_REVISION};
+pub use normalize::{english_integer, vietnamese_integer, NORMALIZER_REVISION};
 pub use phonemizer::{
     adapt_phonemes, compound_reading, encode_phonemes_to_tokens, phonemize_chunks, FrontendChunk,
     PhonemizeOutput, VocabConfig, FRONTEND_REVISION,

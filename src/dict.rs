@@ -163,6 +163,16 @@ impl SeaDictionary {
         Ok(true)
     }
 
+    /// Iterate over all `(word, raw_ipa)` pairs in the `single` lexicon table.
+    pub fn iter_single(&self) -> impl Iterator<Item = Result<(&str, &str)>> + '_ {
+        (0..self.single_count).map(|i| {
+            let at = (self.single_pos as usize) + (i as usize) * 8;
+            let key = self.read_string(read_u32_le(&self.bytes, at))?;
+            let val = self.read_string(read_u32_le(&self.bytes, at + 4))?;
+            Ok((key, val))
+        })
+    }
+
     /// Look up `word` in `common` (selecting EN if `prefer_english` or forced) then `single`.
     pub fn lookup(&self, word: &str, prefer_english: bool) -> Result<Option<DictLookupResult>> {
         let key: String = word.to_lowercase().nfc().collect();

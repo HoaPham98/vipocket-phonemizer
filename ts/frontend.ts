@@ -17,7 +17,7 @@
 
 import { normalizeText } from './normalize_text.ts';
 
-export const FRONTEND_REVISION = 'vipocket-frontend-v1.0.1';
+export const FRONTEND_REVISION = 'vipocket-frontend-v2.0.0';
 
 export interface VocabConfig {
   readonly version: string;
@@ -218,6 +218,13 @@ export const PRONUNCIATIONS: Readonly<Record<string, string>> = Object.assign(
     kokoro: '<en>kˈoʊkəɹoʊ',
     vieneu: '<en>vˌiːˈɛn jˈuː',
     vipocket: '<en>vˌiːpˈɑːkɪt',
+    vocos: '<en>vˈoʊkoʊs',
+    matcha: '<en>mˈɑːʧə',
+    onnxruntime: '<en>ˈɑːnɪks ɹˈʌntaɪm',
+    xnnpack: '<en>ˌɛksˌɛnˈɛn pˈæk',
+    phonemizer: '<en>fˈoʊnəmˌaɪzɚ',
+    vits: '<en>vˈɪts',
+    vits2: '<en>vˈɪts tˈuː',
     // Short all-caps words said as words (not spelled letter-by-letter)
     ram: '<en>ɹˈæm',
     rom: '<en>ɹˈɑːm',
@@ -281,11 +288,61 @@ function isExplicitSpelledAcronym(token: string): boolean {
   return SPELLED_ACRONYMS.has(token.toLowerCase()) || UPPERCASE_SPELLED_ACRONYMS.has(token);
 }
 
+/**
+ * Common English words mislabeled as Vietnamese-only (no `<en>`) in sea_g2p.bin's `single` table.
+ * Routed through the ±2 context disambiguator so English context reads them properly without
+ * breaking genuine Vietnamese occurrences.
+ */
+export const EXTRA_HOMOGRAPHS: Readonly<Record<string, string>> = Object.assign(
+  Object.create(null) as Record<string, string>,
+  {
+    run: '<en>ɹˈʌn',
+    ran: '<en>ɹˈæn',
+    hang: '<en>hˈæŋ',
+    hung: '<en>hˈʌŋ',
+    rang: '<en>ɹˈæŋ',
+    rung: '<en>ɹˈʌŋ',
+    dim: '<en>dˈɪm',
+    ray: '<en>ɹˈeɪ',
+    tin: '<en>tˈɪn',
+    nun: '<en>nˈʌn',
+  },
+);
+
+const EN_PHRASE_STARTERS: ReadonlySet<string> = new Set([
+  'a',
+  'an',
+  'the',
+  'in',
+  'on',
+  'at',
+  'to',
+  'for',
+  'of',
+  'by',
+  'from',
+  'with',
+  'as',
+  'is',
+  'are',
+  'was',
+  'were',
+  'be',
+  'do',
+  'get',
+  'set',
+  'can',
+  'may',
+  'will',
+]);
+
 const ALL_CAPS_ACRONYM = /^[A-Z]{2,5}$/u;
+const PLURAL_ACRONYM = /^[A-Z]{2,5}s$/u;
 const HAS_VI_DIACRITIC = /[^\u0000-\u007F]/u;
 const HAS_NON_VI_LATIN = /[fjwz]/iu;
 const SENTENCE_BREAK = /^[.!?;…]$/u;
-const ALLOWED_PUNCT = /^[.,!?;:—…"()“”]$/u;
+const SILENT_DELIMITERS = /^["“”()]+$/u;
+const ALLOWED_PUNCT = /^[.,!?;:—…]$/u;
 
 type DictLike = Pick<SeaDictionary, 'lookup' | 'isTrueLevelHomograph'>;
 
@@ -299,6 +356,13 @@ function spellLetters(word: string): string | null {
   return letters.every(Boolean) ? letters.join(' ') : null;
 }
 
+function pluralAcronymSuffix(lastChar: string): string {
+  const upper = lastChar.toUpperCase();
+  if (upper === 'F') return 's';
+  if (upper === 'S' || upper === 'X' || upper === 'H') return 'ɪz';
+  return 'z';
+}
+
 export function adaptPhonemes(raw: string, sourceWord: string, isEnglish: boolean): string {
   let phones = raw
     .replace(/<\/?en>/gu, '')
@@ -308,7 +372,11 @@ export function adaptPhonemes(raw: string, sourceWord: string, isEnglish: boolea
     .replace(/ɗ/gu, 'd')
     .replace(/ʐ/gu, 'ʒ')
     .replace(/e-/gu, 'æ')
-    .replace(/[\u032a\u0329]/gu, '');
+    .replace(/[\u032a\u0329]/gu, '')
+    .replace(/r/gu, 'ɹ')
+    .replace(/ç/gu, 'k')
+    .replace(/ɬ/gu, 'l')
+    .replace(/[\u02b2\u0303]/gu, '');
 
   if (!isEnglish) {
     phones = phones.replace(/[1-7ɜ]/gu, (tone) => TONES[tone] ?? tone);
@@ -387,8 +455,15 @@ function classifyTokenLang(token: string, dictionary: DictLike): LangHint {
   const lower = token.toLowerCase();
   if (PRONUNCIATIONS[lower] !== undefined) return 'EN';
   if (HAS_VI_DIACRITIC.test(token)) return 'VI';
-  if (isExplicitSpelledAcronym(token) || ALL_CAPS_ACRONYM.test(token)) return 'EN';
+  if (
+    isExplicitSpelledAcronym(token) ||
+    ALL_CAPS_ACRONYM.test(token) ||
+    PLURAL_ACRONYM.test(token)
+  ) {
+    return 'EN';
+  }
   if (HAS_NON_VI_LATIN.test(token)) return 'EN';
+  if (EXTRA_HOMOGRAPHS[lower] !== undefined) return 'AMBIG';
   if (dictionary.isTrueLevelHomograph(token)) return 'AMBIG';
   const single = dictionary.lookup(token, false);
   if (single) return single.isEnglish ? 'EN' : 'VI';
@@ -396,7 +471,7 @@ function classifyTokenLang(token: string, dictionary: DictLike): LangHint {
 }
 
 /**
- * Deterministic ±2-word context disambiguation for the 231 VI–EN homographs in sea_g2p.bin.
+ * Deterministic ±2-word context disambiguation for VI–EN homographs.
  * Never crosses sentence boundaries (. ! ? ; …).
  */
 function shouldPreferEnglishForHomograph(
@@ -406,13 +481,16 @@ function shouldPreferEnglishForHomograph(
 ): boolean {
   const token = tokens[index] ?? '';
   if (ALL_CAPS_ACRONYM.test(token)) return true;
+  const lower = token.toLowerCase();
 
   let enCount = 0;
   let viCount = 0;
   let left1En = false;
   let left2En = false;
+  let left1Vi = false;
   let right1En = false;
   let right2En = false;
+  let right1Vi = false;
 
   // Scan left up to 2 word tokens within the same sentence
   let wordsSeen = 0;
@@ -430,6 +508,7 @@ function shouldPreferEnglishForHomograph(
       else if (wordsSeen === 2) left2En = true;
     } else if (h === 'VI') {
       viCount++;
+      if (wordsSeen === 1) left1Vi = true;
     }
   }
 
@@ -449,15 +528,47 @@ function shouldPreferEnglishForHomograph(
       else if (wordsSeen === 2) right2En = true;
     } else if (h === 'VI') {
       viCount++;
+      if (wordsSeen === 1) right1Vi = true;
     }
   }
 
-  // Surrounded by English, part of a >=2-word adjacent English phrase, or EN neighbors outnumber VI
+  // Asymmetric 2-word phrase rule prevents left EN runs from pulling a VI linker ("landing page sang máy chủ")
+  // while keeping right-branch EN phrase starters ("để do it now", "thử an audio test") and uppercase letters ("bằng C++") English.
+  const canStartRightEnPhrase = EN_PHRASE_STARTERS.has(lower) || /^[A-Z]$/u.test(token);
   if (left1En && right1En) return true;
-  if ((left1En && left2En) || (right1En && right2En)) return true;
+  if (left1En && left2En && !right1Vi) return true;
+  if (right1En && right2En && (!left1Vi || canStartRightEnPhrase)) return true;
+  if (left1Vi && !canStartRightEnPhrase && viCount >= 1 && enCount <= 2) return false;
   if (enCount > viCount) return true;
   if (enCount >= 1 && viCount === 0) return true;
   return false;
+}
+
+/**
+ * Iteratively propagate AMBIG -> EN within sentences until fixed point so consecutive English
+ * homographs (e.g. "to hang the dim ray") do not stall mid-sentence.
+ */
+function resolveHomographPreferences(
+  tokens: readonly string[],
+  rawHints: readonly LangHint[],
+): readonly boolean[] {
+  const effectiveHints: LangHint[] = [...rawHints];
+  const preferEnglish = new Array<boolean>(tokens.length).fill(false);
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < tokens.length; i++) {
+      if (effectiveHints[i] !== 'AMBIG') continue;
+      if (shouldPreferEnglishForHomograph(tokens, effectiveHints, i)) {
+        preferEnglish[i] = true;
+        effectiveHints[i] = 'EN';
+        changed = true;
+      }
+    }
+  }
+
+  return preferEnglish;
 }
 
 export function encodePhonemesToTokens(phonemes: string, vocab: VocabConfig): number[] {
@@ -492,12 +603,35 @@ export function phonemizeChunks(
   const rawTokens =
     normalized.match(/[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*|[^\s\p{L}\p{M}]/gu) ?? [];
   const hints = rawTokens.map((t) => classifyTokenLang(t, dictionary));
+  const preferEnglishFlags = resolveHomographPreferences(rawTokens, hints);
 
   const maxPhonemes = vocab.max_chunk_phonemes;
   let words: string[] = [];
   let phones: string[] = [];
+  let inStraightQuote = false;
+  let inCurlyQuote = false;
 
   const joinedLen = (items: readonly string[]): number => Array.from(items.join(' ')).length;
+
+  const resolveEllipsisPunct = (idx: number, quoteOpenAfterPrev: boolean): '.' | ',' | null => {
+    const prevPhone = phones[phones.length - 1];
+    if (!prevPhone || /^[.,!?;:—]$/u.test(prevPhone)) return null;
+    if (quoteOpenAfterPrev) {
+      const immediateNext = rawTokens[idx + 1];
+      if (immediateNext === '"' || immediateNext === '”') return '.';
+    }
+    let nextVisible: string | undefined;
+    for (let j = idx + 1; j < rawTokens.length; j++) {
+      const cand = rawTokens[j]!;
+      if (!SILENT_DELIMITERS.test(cand)) {
+        nextVisible = cand;
+        break;
+      }
+    }
+    if (!nextVisible || SENTENCE_BREAK.test(nextVisible)) return '.';
+    if (/^\p{Lu}/u.test(nextVisible)) return '.';
+    return ',';
+  };
 
   const ensureTerminalPunct = (s: string): string => {
     if (!s) return s;
@@ -507,8 +641,18 @@ export function phonemizeChunks(
   };
 
   const flush = (count = words.length): void => {
-    let phonemeStr = phones.slice(0, count).join(' ').replace(/\s+([.,!?;:…])/gu, '$1').trim();
-    const textStr = words.slice(0, count).join(' ').replace(/\s+([.,!?;:…])/gu, '$1').trim();
+    let phonemeStr = phones
+      .slice(0, count)
+      .join(' ')
+      .replace(/\s+([.,!?;:…])/gu, '$1')
+      .replace(/([.!?…])\s+(["”)])/gu, '$1$2')
+      .trim();
+    const textStr = words
+      .slice(0, count)
+      .join(' ')
+      .replace(/\s+([.,!?;:…])/gu, '$1')
+      .replace(/([.!?…])\s+(["”)])/gu, '$1$2')
+      .trim();
     words = words.slice(count);
     phones = phones.slice(count);
     if (!phonemeStr) return;
@@ -532,17 +676,32 @@ export function phonemizeChunks(
   for (let idx = 0; idx < rawTokens.length; idx++) {
     const token = rawTokens[idx]!;
     const lower = token.toLowerCase();
+    let spokenToken = token;
     let phoneStr: string;
 
-    if (/^\p{L}/u.test(token)) {
+    if (SILENT_DELIMITERS.test(token)) {
+      if (token === '"') inStraightQuote = !inStraightQuote;
+      else if (token === '“') inCurlyQuote = true;
+      else if (token === '”') inCurlyQuote = false;
+      continue;
+    } else if (/^\p{L}/u.test(token)) {
       const override = PRONUNCIATIONS[lower];
       const explicitSpelled = isExplicitSpelledAcronym(token);
       const isSpelledAcronym =
         (explicitSpelled && override === undefined) ||
         (ALL_CAPS_ACRONYM.test(token) && override === undefined);
+      const isPluralAcronym = PLURAL_ACRONYM.test(token) && override === undefined;
 
       if (override !== undefined) {
         phoneStr = adaptPhonemes(override, token, true);
+      } else if (isPluralAcronym) {
+        const stem = token.slice(0, -1);
+        const stemOverride = PRONUNCIATIONS[stem.toLowerCase()];
+        const basePhones =
+          stemOverride !== undefined
+            ? adaptPhonemes(stemOverride, stem, true)
+            : (spellLetters(stem) ?? '');
+        phoneStr = `${basePhones}${pluralAcronymSuffix(stem.slice(-1))}`;
       } else if (isSpelledAcronym) {
         // If an ALL_CAPS token is actually a known English word (e.g. "HELLO" <=5) not in explicit acronyms:
         const dictEn = dictionary.lookup(token, true);
@@ -552,13 +711,15 @@ export function phonemizeChunks(
           phoneStr = spellLetters(token) ?? '';
         }
       } else {
-        const preferEn =
-          hints[idx] === 'AMBIG' ? shouldPreferEnglishForHomograph(rawTokens, hints, idx) : false;
+        const preferEn = preferEnglishFlags[idx] ?? false;
+        const extraHomo = preferEn ? EXTRA_HOMOGRAPHS[lower] : undefined;
         if (preferEn && lower === 'a') {
           // Kokoro/American English pronounces indefinite article "a" as unstressed /ɐ/,
           // not citation /ˈeɪ/; keeping ˈeɪ poisoned 1,272 training tokens and pulled
           // acronym "A" (/ˌeɪ/ in API/AI) toward "a"/"ơ".
           phoneStr = 'ɐ';
+        } else if (extraHomo !== undefined) {
+          phoneStr = adaptPhonemes(extraHomo, token, true);
         } else {
           const found = dictionary.lookup(token, preferEn);
           if (found) {
@@ -578,6 +739,11 @@ export function phonemizeChunks(
           }
         }
       }
+    } else if (token === '…') {
+      const resolved = resolveEllipsisPunct(idx, inStraightQuote || inCurlyQuote);
+      if (resolved === null) continue;
+      spokenToken = resolved;
+      phoneStr = resolved;
     } else if (ALLOWED_PUNCT.test(token)) {
       phoneStr = token;
     } else {
@@ -586,22 +752,22 @@ export function phonemizeChunks(
     }
 
     if (Array.from(phoneStr).length > maxPhonemes) {
-      throw new Error(`Single token "${token}" exceeds max_chunk_phonemes (${maxPhonemes}).`);
+      throw new Error(`Single token "${spokenToken}" exceeds max_chunk_phonemes (${maxPhonemes}).`);
     }
 
     while (
       words.length > 0 &&
       (joinedLen([...phones, phoneStr]) > maxPhonemes ||
-        [...words, token].join(' ').length > vocab.max_chunk_chars)
+        [...words, spokenToken].join(' ').length > vocab.max_chunk_chars)
     ) {
       flush(findSplitIndex());
     }
 
-    words.push(token);
+    words.push(spokenToken);
     phones.push(phoneStr);
 
     // Flush eagerly after sentence-ending punctuation if chunk is already substantial (>= 120 chars)
-    if (SENTENCE_BREAK.test(token) && words.join(' ').length >= 120) {
+    if (SENTENCE_BREAK.test(spokenToken) && words.join(' ').length >= 120) {
       flush();
     }
   }

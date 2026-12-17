@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use fancy_regex::{Captures, Regex};
@@ -5,19 +6,201 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::{PhonemizerError, Result};
 
-pub const NORMALIZER_REVISION: &str = "vipocket-normalizer-v1";
+pub const NORMALIZER_REVISION: &str = "vipocket-normalizer-v2";
 
 const MAX_TEXT_CHARACTERS: usize = 10_000;
 const DIGITS: [&str; 10] = [
     "không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín",
 ];
+const EN_DIGITS: [&str; 10] = [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+];
+const EN_UNDER_20: [&str; 20] = [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+    "nineteen",
+];
+const EN_TENS: [&str; 10] = [
+    "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+];
 
-fn digit_sequence(value: &str) -> String {
+static UNACCENTED_VI_COMMON: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    HashSet::from([
+        "va", "la", "co", "khong", "cho", "cua", "trong", "ngoai", "tren", "duoi", "sau", "truoc",
+        "den", "tu", "sang", "ra", "vao", "len", "xuong", "di", "ve", "o", "tai", "bang", "voi",
+        "nhu", "ma", "nhung", "hay", "hoac", "vi", "de", "khi", "neu", "thi", "da", "dang", "se",
+        "van", "chi", "cung", "rat", "qua", "nhieu", "it", "hon", "nhat", "tot", "xau", "moi",
+        "cu", "lon", "nho", "cao", "thap", "nhanh", "cham", "ngay", "thang", "nam", "gio", "phut",
+        "giay", "lan", "thu", "buoc", "phan", "chuong", "trang", "bai", "con", "cai", "nguoi",
+        "em", "anh", "chi", "toi", "ban", "minh", "chung", "ta", "ho", "no", "day", "nay", "kia",
+        "do", "xong", "het", "duoc", "bi", "biet", "hieu", "noi", "lam", "dung", "chay", "doc",
+        "viet", "mua", "gia", "tien", "trieu", "nghin", "tram", "ty", "dong", "giam", "nua",
+        "thoi", "nhe", "nha", "xin", "chao", "cac", "hen", "gap", "lai",
+    ])
+});
+
+static SHARED_UNIT_WORDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    HashSet::from([
+        "vnd", "tb", "gb", "mb", "kb", "ghz", "mhz", "khz", "hz", "ms", "km", "cm", "mm", "kg",
+        "c", "f",
+    ])
+});
+
+static CLEAR_EN_SHORT_WORDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    HashSet::from([
+        "usd", "sec", "secs", "second", "seconds", "minute", "minutes", "hour", "hours", "day",
+        "days", "step", "part", "chapter", "version", "level", "page", "model",
+    ])
+});
+
+#[inline]
+fn has_vi_diacritic_letter(s: &str) -> bool {
+    s.chars().any(|c| {
+        matches!(
+            c,
+            'à' | 'á'
+                | 'ả'
+                | 'ã'
+                | 'ạ'
+                | 'ă'
+                | 'ằ'
+                | 'ắ'
+                | 'ẳ'
+                | 'ẵ'
+                | 'ặ'
+                | 'â'
+                | 'ầ'
+                | 'ấ'
+                | 'ẩ'
+                | 'ẫ'
+                | 'ậ'
+                | 'è'
+                | 'é'
+                | 'ẻ'
+                | 'ẽ'
+                | 'ẹ'
+                | 'ê'
+                | 'ề'
+                | 'ế'
+                | 'ể'
+                | 'ễ'
+                | 'ệ'
+                | 'ì'
+                | 'í'
+                | 'ỉ'
+                | 'ĩ'
+                | 'ị'
+                | 'ò'
+                | 'ó'
+                | 'ỏ'
+                | 'õ'
+                | 'ọ'
+                | 'ô'
+                | 'ồ'
+                | 'ố'
+                | 'ổ'
+                | 'ỗ'
+                | 'ộ'
+                | 'ơ'
+                | 'ờ'
+                | 'ớ'
+                | 'ở'
+                | 'ỡ'
+                | 'ợ'
+                | 'ù'
+                | 'ú'
+                | 'ủ'
+                | 'ũ'
+                | 'ụ'
+                | 'ư'
+                | 'ừ'
+                | 'ứ'
+                | 'ử'
+                | 'ữ'
+                | 'ự'
+                | 'ỳ'
+                | 'ý'
+                | 'ỷ'
+                | 'ỹ'
+                | 'ỵ'
+                | 'đ'
+                | 'À'
+                | 'Á'
+                | 'Ả'
+                | 'Ã'
+                | 'Ạ'
+                | 'Ă'
+                | 'Ằ'
+                | 'Ắ'
+                | 'Ẳ'
+                | 'Ẵ'
+                | 'Ặ'
+                | 'Â'
+                | 'Ầ'
+                | 'Ấ'
+                | 'Ẩ'
+                | 'Ẫ'
+                | 'Ậ'
+                | 'È'
+                | 'É'
+                | 'Ẻ'
+                | 'Ẽ'
+                | 'Ẹ'
+                | 'Ê'
+                | 'Ề'
+                | 'Ế'
+                | 'Ể'
+                | 'Ễ'
+                | 'Ệ'
+                | 'Ì'
+                | 'Í'
+                | 'Ỉ'
+                | 'Ĩ'
+                | 'Ị'
+                | 'Ò'
+                | 'Ó'
+                | 'Ỏ'
+                | 'Õ'
+                | 'Ọ'
+                | 'Ô'
+                | 'Ồ'
+                | 'Ố'
+                | 'Ổ'
+                | 'Ỗ'
+                | 'Ộ'
+                | 'Ơ'
+                | 'Ờ'
+                | 'Ớ'
+                | 'Ở'
+                | 'Ỡ'
+                | 'Ợ'
+                | 'Ù'
+                | 'Ú'
+                | 'Ủ'
+                | 'Ũ'
+                | 'Ụ'
+                | 'Ư'
+                | 'Ừ'
+                | 'Ứ'
+                | 'Ử'
+                | 'Ữ'
+                | 'Ự'
+                | 'Ỳ'
+                | 'Ý'
+                | 'Ỷ'
+                | 'Ỹ'
+                | 'Ỵ'
+                | 'Đ'
+        )
+    })
+}
+
+fn digit_sequence(value: &str, table: &[&str; 10]) -> String {
     value
         .chars()
         .map(|c| {
             c.to_digit(10)
-                .and_then(|d| DIGITS.get(d as usize).copied())
+                .and_then(|d| table.get(d as usize).copied())
                 .unwrap_or("")
         })
         .collect::<Vec<_>>()
@@ -57,10 +240,10 @@ fn group(value: u64, full: bool) -> String {
 /// Convert a non-negative integer string into spoken Vietnamese words.
 pub fn vietnamese_integer(value: &str) -> String {
     if value.len() > 12 {
-        return digit_sequence(value);
+        return digit_sequence(value, &DIGITS);
     }
     if value.len() > 1 && value.starts_with('0') {
-        return digit_sequence(value);
+        return digit_sequence(value, &DIGITS);
     }
     let mut remaining: u64 = value.parse().unwrap_or(0);
     if remaining == 0 {
@@ -114,8 +297,129 @@ fn vietnamese_number(raw: &str) -> String {
     format!(
         "{sign}{} phẩy {}",
         vietnamese_integer(whole),
-        digit_sequence(frac)
+        digit_sequence(frac, &DIGITS)
     )
+}
+
+fn english_group(value: u64) -> String {
+    let mut words: Vec<&str> = Vec::new();
+    let hundreds = value / 100;
+    let rem = value % 100;
+    if hundreds > 0 {
+        words.push(EN_UNDER_20[hundreds as usize]);
+        words.push("hundred");
+    }
+    if rem > 0 {
+        if rem < 20 {
+            words.push(EN_UNDER_20[rem as usize]);
+        } else {
+            let tens = rem / 10;
+            let ones = rem % 10;
+            words.push(EN_TENS[tens as usize]);
+            if ones > 0 {
+                words.push(EN_UNDER_20[ones as usize]);
+            }
+        }
+    }
+    words.join(" ")
+}
+
+/// Convert a non-negative integer string into spoken English words.
+pub fn english_integer(value: &str) -> String {
+    if value.len() > 12 {
+        return digit_sequence(value, &EN_DIGITS);
+    }
+    if value.len() > 1 && value.starts_with('0') {
+        return digit_sequence(value, &EN_DIGITS);
+    }
+    let mut remaining: u64 = value.parse().unwrap_or(0);
+    if remaining == 0 {
+        return EN_DIGITS[0].to_string();
+    }
+    let mut words: Vec<String> = Vec::new();
+    for (scale, name) in [
+        (1_000_000_000u64, "billion"),
+        (1_000_000u64, "million"),
+        (1_000u64, "thousand"),
+        (1u64, ""),
+    ] {
+        let part = remaining / scale;
+        remaining %= scale;
+        if part == 0 {
+            continue;
+        }
+        words.push(english_group(part));
+        if !name.is_empty() {
+            words.push(name.to_string());
+        }
+    }
+    words.join(" ")
+}
+
+fn english_number(raw: &str) -> String {
+    let (sign, unsigned) = if let Some(rest) = raw.strip_prefix('-') {
+        ("minus ", rest)
+    } else if let Some(rest) = raw.strip_prefix('+') {
+        ("plus ", rest)
+    } else {
+        ("", raw)
+    };
+
+    if RX_THOUSANDS_COMMA.is_match(unsigned).unwrap_or(false) {
+        let cleaned: String = unsigned.chars().filter(|&c| c != ',').collect();
+        return format!("{sign}{}", english_integer(&cleaned));
+    }
+
+    let parts: Vec<&str> = unsigned.split(['.', ',']).collect();
+    if parts.len() == 1 {
+        return format!("{sign}{}", english_integer(parts[0]));
+    }
+    let whole = parts[0];
+    let frac = parts[1];
+    if frac.is_empty() {
+        return format!("{sign}{}", english_integer(whole));
+    }
+    format!(
+        "{sign}{} point {}",
+        english_integer(whole),
+        digit_sequence(frac, &EN_DIGITS)
+    )
+}
+
+fn roman_to_int_up_to_30(token: &str) -> Option<u32> {
+    if token.is_empty() || !RX_ROMAN_1_30.is_match(token).unwrap_or(false) {
+        return None;
+    }
+    let bytes = token.as_bytes();
+    let mut total: u32 = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        let ch = bytes[i];
+        let next = bytes.get(i + 1).copied();
+        if ch == b'I' && next == Some(b'X') {
+            total += 9;
+            i += 2;
+        } else if ch == b'I' && next == Some(b'V') {
+            total += 4;
+            i += 2;
+        } else if ch == b'X' {
+            total += 10;
+            i += 1;
+        } else if ch == b'V' {
+            total += 5;
+            i += 1;
+        } else if ch == b'I' {
+            total += 1;
+            i += 1;
+        } else {
+            return None;
+        }
+    }
+    if (1..=30).contains(&total) {
+        Some(total)
+    } else {
+        None
+    }
 }
 
 fn expand_date(day: &str, month: &str, year: &str) -> String {
@@ -162,8 +466,35 @@ where
     out
 }
 
+fn split_zero_width<'a>(rx: &Regex, text: &'a str) -> Vec<&'a str> {
+    let mut parts = Vec::new();
+    let mut last = 0usize;
+    for m_res in rx.find_iter(text) {
+        let Ok(m) = m_res else { break };
+        if m.start() > last {
+            parts.push(&text[last..m.start()]);
+        }
+        last = m.end();
+    }
+    if last < text.len() {
+        parts.push(&text[last..]);
+    }
+    parts
+}
+
 static RX_THOUSANDS_DOT: LazyLock<Regex> = LazyLock::new(|| re(r"^\d{1,3}(?:\.\d{3})+$"));
 static RX_THOUSANDS_COMMA: LazyLock<Regex> = LazyLock::new(|| re(r"^\d{1,3}(?:,\d{3})+$"));
+static RX_ROMAN_1_30: LazyLock<Regex> = LazyLock::new(|| re(r"^X{0,3}(?:IX|IV|V?I{0,3})$"));
+static RX_VI_ROMAN_CONTEXT: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(?i)(?<![\p{L}\p{N}])(thế kỷ|giai đoạn|lần thứ|chương|phần|khóa|thứ)\s+([IVX]{1,6})(?![\p{L}\p{N}])")
+});
+static RX_QUOTE_SPAN: LazyLock<Regex> = LazyLock::new(|| re(r#""[^"\n]+"|“[^”\n]+”"#));
+static RX_SPLIT_QUOTE_SENT: LazyLock<Regex> = LazyLock::new(|| re(r"(?<=[.!?…])(?=\s+\S)"));
+static RX_SPLIT_CLAUSE: LazyLock<Regex> = LazyLock::new(|| re(r"(?<=[.!?…;:,])(?=\s|$)"));
+static RX_ASCII_WORDS: LazyLock<Regex> = LazyLock::new(|| re(r"[A-Za-z]+"));
+static RX_ALNUM_CODE: LazyLock<Regex> = LazyLock::new(|| re(r"\b[A-Z]\d+\b"));
+static RX_EN_TECH_UNIT: LazyLock<Regex> =
+    LazyLock::new(|| re(r"\b(?:kHz|MHz|GHz|Hz|GB|MB|KB|TB|ms|USD)\b"));
 static RX_SOUND_TAG: LazyLock<Regex> = LazyLock::new(|| re(r"\[[^\]\d]{1,30}\]"));
 static RX_CPP: LazyLock<Regex> = LazyLock::new(|| re(r"\bC\+\+"));
 static RX_CSHARP: LazyLock<Regex> = LazyLock::new(|| re(r"\bC#"));
@@ -208,6 +539,28 @@ static UNIT_MAP: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     ]
 });
 
+static EN_UNIT_MAP: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
+    vec![
+        (re(r"(?i)(\d+(?:[.,]\d+)*)\s*USD(?![\p{L}\p{M}])"), " dollars"),
+        (re(r"\$\s*(\d+(?:[.,]\d+)*)"), " dollars"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*TB(?![\p{L}\p{M}])"), " terabytes"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*GB(?![\p{L}\p{M}])"), " gigabytes"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*MB(?![\p{L}\p{M}])"), " megabytes"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*KB(?![\p{L}\p{M}])"), " kilobytes"),
+        (re(r"(?i)(\d+(?:[.,]\d+)*)\s*GHz(?![\p{L}\p{M}])"), " gigahertz"),
+        (re(r"(?i)(\d+(?:[.,]\d+)*)\s*MHz(?![\p{L}\p{M}])"), " megahertz"),
+        (re(r"(?i)(\d+(?:[.,]\d+)*)\s*kHz(?![\p{L}\p{M}])"), " kilohertz"),
+        (re(r"(?i)(\d+(?:[.,]\d+)*)\s*Hz(?![\p{L}\p{M}])"), " hertz"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*ms(?![\p{L}\p{M}])"), " milliseconds"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*km(?![\p{L}\p{M}])"), " kilometers"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*cm(?![\p{L}\p{M}])"), " centimeters"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*mm(?![\p{L}\p{M}])"), " millimeters"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*kg(?![\p{L}\p{M}])"), " kilograms"),
+        (re(r"(\d{1,3})\s*s(?![\p{L}\p{M}])"), " seconds"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*%"), " percent"),
+    ]
+});
+
 static RX_RANGE: LazyLock<Regex> =
     LazyLock::new(|| re(r"(\d+(?:[.,]\d+)?)\s*[-–—]\s*(\d+(?:[.,]\d+)?)"));
 static RX_FRAC: LazyLock<Regex> = LazyLock::new(|| re(r"(\d+)\s*/\s*(\d+)"));
@@ -223,27 +576,109 @@ static RX_SYMBOLS_SPACE: LazyLock<Regex> = LazyLock::new(|| re(r"[/\\@#~`*<>\[\]
 static RX_WS: LazyLock<Regex> = LazyLock::new(|| re(r"\s+"));
 static RX_SPACE_PUNCT: LazyLock<Regex> = LazyLock::new(|| re(r"\s+([.,!?;:…])"));
 
-/// Normalize raw Vietnamese / bilingual Vietnamese–English text into clean spoken form.
-pub fn normalize_text(text: &str) -> Result<String> {
-    if text.trim().is_empty() {
-        return Ok(".".to_string());
+struct ClauseSegment<'a> {
+    text: &'a str,
+    is_quoted: bool,
+}
+
+fn split_speech_segments(input: &str) -> Vec<ClauseSegment<'_>> {
+    let mut quote_parts: Vec<ClauseSegment<'_>> = Vec::new();
+    let mut last = 0usize;
+    for m_res in RX_QUOTE_SPAN.find_iter(input) {
+        let Ok(m) = m_res else { break };
+        if m.start() > last {
+            quote_parts.push(ClauseSegment {
+                text: &input[last..m.start()],
+                is_quoted: false,
+            });
+        }
+        quote_parts.push(ClauseSegment {
+            text: m.as_str(),
+            is_quoted: true,
+        });
+        last = m.end();
     }
-    if text.encode_utf16().count() > MAX_TEXT_CHARACTERS {
-        return Err(PhonemizerError::InvalidInput(format!(
-            "Input exceeds {MAX_TEXT_CHARACTERS} characters."
-        )));
+    if last < input.len() {
+        quote_parts.push(ClauseSegment {
+            text: &input[last..],
+            is_quoted: false,
+        });
     }
 
-    let nfc: String = text.nfc().collect();
-    let mut spoken = RX_SOUND_TAG.replace_all(&nfc, " ").trim().to_string();
-    if spoken.is_empty() {
-        return Ok(".".to_string());
+    let mut out = Vec::new();
+    for part in quote_parts {
+        let rx = if part.is_quoted {
+            &*RX_SPLIT_QUOTE_SENT
+        } else {
+            &*RX_SPLIT_CLAUSE
+        };
+        for piece in split_zero_width(rx, part.text) {
+            if !piece.is_empty() {
+                out.push(ClauseSegment {
+                    text: piece,
+                    is_quoted: part.is_quoted,
+                });
+            }
+        }
+    }
+    out
+}
+
+fn is_english_clause(segment: &ClauseSegment<'_>, sentence_has_vi_diacritics: bool) -> bool {
+    let clean = segment.text.trim();
+    if clean.is_empty() || has_vi_diacritic_letter(clean) {
+        return false;
     }
 
-    // 1. Programming language symbols
-    spoken = RX_CPP.replace_all(&spoken, "C plus plus").into_owned();
-    spoken = RX_CSHARP.replace_all(&spoken, "C sharp").into_owned();
-    spoken = RX_FSHARP.replace_all(&spoken, "F sharp").into_owned();
+    let words: Vec<&str> = RX_ASCII_WORDS
+        .find_iter(clean)
+        .filter_map(|m| m.ok().map(|mat| mat.as_str()))
+        .collect();
+    let has_digit = clean.chars().any(|c| c.is_ascii_digit());
+    if words.is_empty() {
+        return !sentence_has_vi_diacritics
+            && has_digit
+            && clean.contains('$');
+    }
+
+    let mut vi_unaccented_count = 0usize;
+    let mut clear_en_count = 0usize;
+    for w in &words {
+        let lower = w.to_lowercase();
+        if SHARED_UNIT_WORDS.contains(lower.as_str()) {
+            continue;
+        }
+        if UNACCENTED_VI_COMMON.contains(lower.as_str()) {
+            vi_unaccented_count += 1;
+        } else {
+            clear_en_count += 1;
+        }
+    }
+
+    if vi_unaccented_count + clear_en_count >= 2 {
+        return clear_en_count > vi_unaccented_count;
+    }
+
+    let has_explicit_en_unit = clean.contains('$')
+        || (!sentence_has_vi_diacritics && RX_EN_TECH_UNIT.is_match(clean).unwrap_or(false))
+        || words
+            .iter()
+            .any(|w| CLEAR_EN_SHORT_WORDS.contains(w.to_lowercase().as_str()));
+
+    if has_digit
+        && (clear_en_count >= 1
+            || RX_ALNUM_CODE.is_match(clean).unwrap_or(false)
+            || has_explicit_en_unit)
+        && (!sentence_has_vi_diacritics || segment.is_quoted)
+    {
+        return true;
+    }
+
+    false
+}
+
+fn normalize_vietnamese_clause(clause: &str) -> String {
+    let mut spoken = clause.to_string();
 
     // 2. Dates
     spoken = replace_with(&RX_DATE_ISO, &spoken, |c| {
@@ -313,18 +748,117 @@ pub fn normalize_text(text: &str) -> Result<String> {
     spoken = replace_with(&RX_NUM_ALL, &spoken, |c| vietnamese_number(&c[0]));
 
     // 11. Common symbols
-    spoken = spoken
+    spoken
         .replace('%', " phần trăm ")
         .replace('&', " và ")
         .replace('=', " bằng ")
         .replace('+', " cộng ")
         .replace('×', " nhân ")
         .replace('÷', " chia ")
-        .replace("...", "…")
-        .replace('–', " ");
-    spoken = RX_SYMBOLS_SPACE.replace_all(&spoken, " ").into_owned();
+}
 
-    // 12. Collapse whitespace
+fn normalize_english_clause(clause: &str) -> String {
+    let mut spoken = clause.to_string();
+
+    // Versions read with "point"
+    spoken = replace_with(&RX_VER_MULTI, &spoken, |c| {
+        c[1].split('.').collect::<Vec<_>>().join(" point ")
+    });
+    spoken = replace_with(&RX_VER_TWO, &spoken, |c| {
+        format!("{}{} point {}", &c[1], &c[2], &c[3])
+    });
+
+    // Temperatures
+    spoken = RX_TEMP_C.replace_all(&spoken, " degrees Celsius ").into_owned();
+    spoken = RX_TEMP_F
+        .replace_all(&spoken, " degrees Fahrenheit ")
+        .into_owned();
+    spoken = RX_DEG.replace_all(&spoken, " degrees ").into_owned();
+
+    // Currencies & units
+    for (rx, suffix) in EN_UNIT_MAP.iter() {
+        spoken = replace_with(rx, &spoken, |c| format!("{}{}", &c[1], suffix));
+    }
+
+    // Ranges & fractions
+    spoken = replace_with(&RX_RANGE, &spoken, |c| format!("{} to {}", &c[1], &c[2]));
+    spoken = replace_with(&RX_FRAC, &spoken, |c| format!("{} over {}", &c[1], &c[2]));
+
+    // Arithmetic
+    spoken = replace_with(&RX_MINUS_SP, &spoken, |c| format!("{} minus ", &c[1]));
+    spoken = RX_UNICODE_MINUS.replace_all(&spoken, "-").into_owned();
+    spoken = replace_with(&RX_PLUS_NUM, &spoken, |c| format!("{} plus ", &c[1]));
+    spoken = replace_with(&RX_MUL_NUM, &spoken, |c| format!("{} times ", &c[1]));
+    spoken = replace_with(&RX_DIV_NUM, &spoken, |c| format!("{} divided by ", &c[1]));
+
+    // Separate attached letters and digits ("R2" -> "R 2")
+    spoken = replace_with(&RX_LETTER_DIGIT, &spoken, |c| {
+        let p1 = c.get(1).map(|m| m.as_str()).unwrap_or("");
+        let p2 = c.get(2).map(|m| m.as_str()).unwrap_or("");
+        format!("{p1}{p2} ")
+    });
+
+    // Numbers
+    spoken = replace_with(&RX_NUM_ALL, &spoken, |c| english_number(&c[0]));
+
+    // Common symbols
+    spoken
+        .replace('%', " percent ")
+        .replace('&', " and ")
+        .replace('=', " equals ")
+        .replace('+', " plus ")
+        .replace('×', " times ")
+        .replace('÷', " divided by ")
+}
+
+/// Normalize raw Vietnamese / bilingual Vietnamese–English text into clean spoken form.
+pub fn normalize_text(text: &str) -> Result<String> {
+    if text.trim().is_empty() {
+        return Ok(".".to_string());
+    }
+    if text.encode_utf16().count() > MAX_TEXT_CHARACTERS {
+        return Err(PhonemizerError::InvalidInput(format!(
+            "Input exceeds {MAX_TEXT_CHARACTERS} characters."
+        )));
+    }
+
+    let nfc: String = text.nfc().collect();
+    let mut spoken = RX_SOUND_TAG.replace_all(&nfc, " ").trim().to_string();
+    if spoken.is_empty() {
+        return Ok(".".to_string());
+    }
+
+    // 1. Programming language symbols & Vietnamese contextual Roman numerals (I..XXX)
+    spoken = RX_CPP.replace_all(&spoken, "C plus plus").into_owned();
+    spoken = RX_CSHARP.replace_all(&spoken, "C sharp").into_owned();
+    spoken = RX_FSHARP.replace_all(&spoken, "F sharp").into_owned();
+    spoken = replace_with(&RX_VI_ROMAN_CONTEXT, &spoken, |c| {
+        let prefix = &c[1];
+        let roman = &c[2];
+        if !roman.bytes().all(|b| matches!(b, b'I' | b'V' | b'X')) {
+            return c[0].to_string();
+        }
+        match roman_to_int_up_to_30(roman) {
+            Some(val) => format!("{prefix} {val}"),
+            None => c[0].to_string(),
+        }
+    });
+
+    // 2. Language-aware clause expansion (preserve quotes intact across commas)
+    let sentence_has_vi_diacritics = has_vi_diacritic_letter(&spoken);
+    let mut merged = String::with_capacity(spoken.len());
+    for seg in split_speech_segments(&spoken) {
+        if is_english_clause(&seg, sentence_has_vi_diacritics) {
+            merged.push_str(&normalize_english_clause(seg.text));
+        } else {
+            merged.push_str(&normalize_vietnamese_clause(seg.text));
+        }
+    }
+    spoken = merged;
+
+    // 3. Shared symbol cleanup & whitespace normalization
+    spoken = spoken.replace("...", "…").replace('–', " ");
+    spoken = RX_SYMBOLS_SPACE.replace_all(&spoken, " ").into_owned();
     spoken = RX_WS.replace_all(&spoken, " ").into_owned();
     spoken = RX_SPACE_PUNCT.replace_all(&spoken, "$1").trim().to_string();
 

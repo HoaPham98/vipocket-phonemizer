@@ -20,14 +20,14 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Run TypeScript 66/66 golden parity suite
+      - name: Run TypeScript 93/93 golden parity suite
         run: |
           node ts/cli.ts --dict sea_g2p.bin --vocab vocab.json --test test_cases.json
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Run Rust 66/66 golden parity tests
+      - name: Run Rust 93/93 golden parity tests
         env:
           SEA_G2P_BIN: ${{ github.workspace }}/sea_g2p.bin
         run: |
