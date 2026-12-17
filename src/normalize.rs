@@ -4,9 +4,10 @@ use std::sync::LazyLock;
 use fancy_regex::{Captures, Regex};
 use unicode_normalization::UnicodeNormalization;
 
+use crate::dict::SeaDictionary;
 use crate::{PhonemizerError, Result};
 
-pub const NORMALIZER_REVISION: &str = "vipocket-normalizer-v2";
+pub const NORMALIZER_REVISION: &str = "vipocket-normalizer-v2.1";
 
 const MAX_TEXT_CHARACTERS: usize = 10_000;
 const DIGITS: [&str; 10] = [
@@ -35,7 +36,7 @@ static UNACCENTED_VI_COMMON: LazyLock<HashSet<&'static str>> = LazyLock::new(|| 
         "em", "anh", "chi", "toi", "ban", "minh", "chung", "ta", "ho", "no", "day", "nay", "kia",
         "do", "xong", "het", "duoc", "bi", "biet", "hieu", "noi", "lam", "dung", "chay", "doc",
         "viet", "mua", "gia", "tien", "trieu", "nghin", "tram", "ty", "dong", "giam", "nua",
-        "thoi", "nhe", "nha", "xin", "chao", "cac", "hen", "gap", "lai",
+        "thoi", "nhe", "nha", "xin", "chao", "cac", "hen", "gap", "lai", "xe",
     ])
 });
 
@@ -422,6 +423,25 @@ fn roman_to_int_up_to_30(token: &str) -> Option<u32> {
     }
 }
 
+fn expand_short_date(prefix: &str, day: &str, month: &str) -> String {
+    let d: u32 = day.parse().unwrap_or(0);
+    let m: u32 = month.parse().unwrap_or(0);
+    let days = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let max_d = days.get(m.wrapping_sub(1) as usize).copied().unwrap_or(0);
+    if m < 1 || m > 12 || d < 1 || d > max_d {
+        return format!(
+            "{prefix} {} trên {}",
+            vietnamese_integer(day),
+            vietnamese_integer(month)
+        );
+    }
+    format!(
+        "{prefix} {} tháng {}",
+        vietnamese_integer(&d.to_string()),
+        vietnamese_integer(&m.to_string())
+    )
+}
+
 fn expand_date(day: &str, month: &str, year: &str) -> String {
     let d: u32 = day.parse().unwrap_or(0);
     let m: u32 = month.parse().unwrap_or(0);
@@ -503,6 +523,10 @@ static RX_DATE_ISO: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?i)(?<![\p{L}\p{N}])(?:ngày\s+)?(\d{4})-(\d{2})-(\d{2})(?![\p{L}\p{N}])"));
 static RX_DATE_DMY: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?i)(?<![\p{L}\p{N}])(?:ngày\s+)?(\d{1,2})/(\d{1,2})/(\d{4})(?![\p{L}\p{N}])"));
+static RX_DATE_DM_MASKED_Y: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?i)(?<![\p{L}\p{N}])(?:ngày\s+)?(\d{1,2})/(\d{1,2})/(\d{2}[×x]{2})(?![\p{L}\p{N}])"));
+static RX_DATE_DM_CTX: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?i)(?<![\p{L}\p{N}])(ngày|mùng)\s+(\d{1,2})/(\d{1,2})(?![\p{L}\p{N}/])"));
 static RX_TIME_24H: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?<![\p{L}\p{N}:])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\p{L}\p{N}:])"));
 static RX_VER_MULTI: LazyLock<Regex> =
@@ -534,6 +558,12 @@ static UNIT_MAP: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
         (re(r"(\d+(?:[.,]\d+)*)\s*cm(?![\p{L}\p{M}])"), " xen ti mét"),
         (re(r"(\d+(?:[.,]\d+)*)\s*mm(?![\p{L}\p{M}])"), " mi li mét"),
         (re(r"(\d+(?:[.,]\d+)*)\s*kg(?![\p{L}\p{M}])"), " ki lô gam"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*ha(?![\p{L}\p{M}])"), " héc ta"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*mg(?![\p{L}\p{M}])"), " mi li gam"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*ml(?![\p{L}\p{M}])"), " mi li lít"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*g(?![\p{L}\p{M}])"), " gam"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*m(?![\p{L}\p{M}])"), " mét"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*l(?![\p{L}\p{M}])"), " lít"),
         (re(r"(\d+(?:[.,]\d+)*)\s*s(?![\p{L}\p{M}])"), " giây"),
         (re(r"(\d+(?:[.,]\d+)*)\s*%"), " phần trăm"),
     ]
@@ -556,6 +586,8 @@ static EN_UNIT_MAP: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
         (re(r"(\d+(?:[.,]\d+)*)\s*cm(?![\p{L}\p{M}])"), " centimeters"),
         (re(r"(\d+(?:[.,]\d+)*)\s*mm(?![\p{L}\p{M}])"), " millimeters"),
         (re(r"(\d+(?:[.,]\d+)*)\s*kg(?![\p{L}\p{M}])"), " kilograms"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*mg(?![\p{L}\p{M}])"), " milligrams"),
+        (re(r"(\d+(?:[.,]\d+)*)\s*ml(?![\p{L}\p{M}])"), " milliliters"),
         (re(r"(\d{1,3})\s*s(?![\p{L}\p{M}])"), " seconds"),
         (re(r"(\d+(?:[.,]\d+)*)\s*%"), " percent"),
     ]
@@ -572,7 +604,9 @@ static RX_DIV_NUM: LazyLock<Regex> = LazyLock::new(|| re(r"(\d)\s*÷\s*(?=\d)"))
 static RX_LETTER_DIGIT: LazyLock<Regex> = LazyLock::new(|| re(r"(\p{L})(?=\d)|(\d)(?=\p{L})"));
 static RX_NUM_ALL: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?<![\p{L}\p{N}])[+-]?\d+(?:[.,]\d+)*(?![\p{L}\p{N}])"));
-static RX_SYMBOLS_SPACE: LazyLock<Regex> = LazyLock::new(|| re(r"[/\\@#~`*<>\[\]{}|^$]"));
+static RX_SYMBOLS_SPACE: LazyLock<Regex> = LazyLock::new(|| re(r"[/\\@#~`*<>\[\]{}|^$·]|-_-"));
+static RX_OUTER_SINGLE_QUOTE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?<![\p{L}\p{M}])'|'(?![\p{L}\p{M}])"));
 static RX_WS: LazyLock<Regex> = LazyLock::new(|| re(r"\s+"));
 static RX_SPACE_PUNCT: LazyLock<Regex> = LazyLock::new(|| re(r"\s+([.,!?;:…])"));
 
@@ -624,7 +658,25 @@ fn split_speech_segments(input: &str) -> Vec<ClauseSegment<'_>> {
     out
 }
 
-fn is_english_clause(segment: &ClauseSegment<'_>, sentence_has_vi_diacritics: bool) -> bool {
+fn is_dict_unaccented_vi(lower: &str, dictionary: &SeaDictionary) -> bool {
+    if crate::phonemizer::is_extra_homograph(lower) {
+        return false;
+    }
+    match dictionary.lookup(lower, false) {
+        Ok(Some(res)) => {
+            !res.is_english
+                && !res.is_common
+                && crate::phonemizer::is_valid_vi_syllable(lower)
+        }
+        _ => false,
+    }
+}
+
+fn is_english_clause(
+    segment: &ClauseSegment<'_>,
+    sentence_has_vi_diacritics: bool,
+    dictionary: Option<&SeaDictionary>,
+) -> bool {
     let clean = segment.text.trim();
     if clean.is_empty() || has_vi_diacritic_letter(clean) {
         return false;
@@ -648,7 +700,9 @@ fn is_english_clause(segment: &ClauseSegment<'_>, sentence_has_vi_diacritics: bo
         if SHARED_UNIT_WORDS.contains(lower.as_str()) {
             continue;
         }
-        if UNACCENTED_VI_COMMON.contains(lower.as_str()) {
+        if UNACCENTED_VI_COMMON.contains(lower.as_str())
+            || dictionary.is_some_and(|d| is_dict_unaccented_vi(&lower, d))
+        {
             vi_unaccented_count += 1;
         } else {
             clear_en_count += 1;
@@ -686,6 +740,12 @@ fn normalize_vietnamese_clause(clause: &str) -> String {
     });
     spoken = replace_with(&RX_DATE_DMY, &spoken, |c| {
         expand_date(&c[1], &c[2], &c[3])
+    });
+    spoken = replace_with(&RX_DATE_DM_MASKED_Y, &spoken, |c| {
+        expand_short_date("ngày", &c[1], &c[2])
+    });
+    spoken = replace_with(&RX_DATE_DM_CTX, &spoken, |c| {
+        expand_short_date(&c[1], &c[2], &c[3])
     });
 
     // 3. 24-hour Times
@@ -813,6 +873,15 @@ fn normalize_english_clause(clause: &str) -> String {
 
 /// Normalize raw Vietnamese / bilingual Vietnamese–English text into clean spoken form.
 pub fn normalize_text(text: &str) -> Result<String> {
+    normalize_text_inner(text, None)
+}
+
+/// Normalize text with `SeaDictionary`-assisted unaccented Vietnamese detection.
+pub fn normalize_text_with_dict(text: &str, dictionary: &SeaDictionary) -> Result<String> {
+    normalize_text_inner(text, Some(dictionary))
+}
+
+fn normalize_text_inner(text: &str, dictionary: Option<&SeaDictionary>) -> Result<String> {
     if text.trim().is_empty() {
         return Ok(".".to_string());
     }
@@ -848,7 +917,7 @@ pub fn normalize_text(text: &str) -> Result<String> {
     let sentence_has_vi_diacritics = has_vi_diacritic_letter(&spoken);
     let mut merged = String::with_capacity(spoken.len());
     for seg in split_speech_segments(&spoken) {
-        if is_english_clause(&seg, sentence_has_vi_diacritics) {
+        if is_english_clause(&seg, sentence_has_vi_diacritics, dictionary) {
             merged.push_str(&normalize_english_clause(seg.text));
         } else {
             merged.push_str(&normalize_vietnamese_clause(seg.text));
@@ -859,6 +928,7 @@ pub fn normalize_text(text: &str) -> Result<String> {
     // 3. Shared symbol cleanup & whitespace normalization
     spoken = spoken.replace("...", "…").replace('–', " ");
     spoken = RX_SYMBOLS_SPACE.replace_all(&spoken, " ").into_owned();
+    spoken = RX_OUTER_SINGLE_QUOTE.replace_all(&spoken, "").into_owned();
     spoken = RX_WS.replace_all(&spoken, " ").into_owned();
     spoken = RX_SPACE_PUNCT.replace_all(&spoken, "$1").trim().to_string();
 
@@ -866,5 +936,46 @@ pub fn normalize_text(text: &str) -> Result<String> {
         Ok(".".to_string())
     } else {
         Ok(spoken)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_text;
+
+    #[test]
+    fn vietnamese_short_dates_and_masked_years() {
+        assert_eq!(
+            normalize_text("Ngày 20/8, thứ Tư.").unwrap(),
+            "Ngày hai mươi tháng tám, thứ Tư."
+        );
+        assert_eq!(
+            normalize_text("Quốc khánh mùng 1/10.").unwrap(),
+            "Quốc khánh mùng một tháng mười."
+        );
+        assert_eq!(
+            normalize_text("Ngày kiểm nghiệm: 17/7/20××.").unwrap(),
+            "Ngày kiểm nghiệm: ngày mười bảy tháng bảy."
+        );
+    }
+
+    #[test]
+    fn vietnamese_units_and_english_clauses() {
+        assert_eq!(
+            normalize_text("Uống 5 ml dung dịch, nặng 110 g, dài 200 m, rộng 2,8 ha. Xe 10 km.").unwrap(),
+            "Uống năm mi li lít dung dịch, nặng một trăm mười gam, dài hai trăm mét, rộng hai phẩy tám héc ta. Xe mười ki lô mét."
+        );
+        assert_eq!(
+            normalize_text("She said: \"Add 5 ml and 10 mg in 20 seconds.\"").unwrap(),
+            "She said: \"Add five milliliters and ten milligrams in twenty seconds.\""
+        );
+    }
+
+    #[test]
+    fn single_quotes_and_book_symbols_hygiene() {
+        assert_eq!(
+            normalize_text("Chữ 'tương đồng' · và \"I've got it\" -_-.").unwrap(),
+            "Chữ tương đồng và \"I've got it\"."
+        );
     }
 }

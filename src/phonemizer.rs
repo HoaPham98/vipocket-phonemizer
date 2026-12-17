@@ -2,13 +2,15 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use fancy_regex::Regex;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+use unicode_normalization::UnicodeNormalization;
 
 use crate::dict::{has_vi_diacritic, SeaDictionary};
-use crate::normalize::normalize_text;
+use crate::normalize::normalize_text_with_dict;
 use crate::{PhonemizerError, Result, DEFAULT_VOCAB_JSON};
 
-pub const FRONTEND_REVISION: &str = "vipocket-frontend-v2.0.0";
+pub const FRONTEND_REVISION: &str = "vipocket-frontend-v2.1.0";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct VocabConfig {
@@ -37,14 +39,14 @@ impl VocabConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FrontendChunk {
     pub text: String,
     pub phonemes: String,
     pub tokens: Vec<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PhonemizeOutput {
     pub normalized: String,
     pub chunks: Vec<FrontendChunk>,
@@ -653,26 +655,294 @@ fn resolve_ellipsis_punct(
     Some(",")
 }
 
+fn is_punct_only_phoneme(phonemes: &str) -> bool {
+    let trimmed = phonemes.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    trimmed
+        .chars()
+        .all(|c| c.is_whitespace() || matches!(c, '.' | ',' | '!' | '?' | ';' | ':' | '—' | '…'))
+}
+
+fn strip_latin_diacritics(word: &str) -> String {
+    let mut out = String::with_capacity(word.len());
+    for ch in word.nfd() {
+        match ch {
+            'đ' | 'ð' => out.push('d'),
+            'Đ' | 'Ð' => out.push('D'),
+            'ß' => out.push_str("ss"),
+            'ø' => out.push('o'),
+            'Ø' => out.push('O'),
+            'ł' => out.push('l'),
+            'Ł' => out.push('L'),
+            'æ' => out.push_str("ae"),
+            'Æ' => out.push_str("AE"),
+            'œ' => out.push_str("oe"),
+            'Œ' => out.push_str("OE"),
+            c if c.is_ascii_alphabetic() => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn vi_syllable_to_ipa(syllable: &str) -> Option<String> {
+    let mut tone = "";
+    let mut base_nfd = String::with_capacity(syllable.len());
+    for ch in syllable.to_lowercase().nfd() {
+        match ch {
+            '\u{0300}' => tone = "↘",
+            '\u{0301}' => tone = "↗",
+            '\u{0309}' => tone = "↓",
+            '\u{0303}' => tone = "ʔ↗",
+            '\u{0323}' => tone = "ʔ↓",
+            _ => base_nfd.push(ch),
+        }
+    }
+    let base: String = base_nfd.nfc().collect();
+    if base.is_empty() {
+        return None;
+    }
+    if base == "đ" {
+        return Some(format!("dˈəː{tone}"));
+    }
+
+    let (onset, after_onset) = if let Some(rest) = base.strip_prefix("ngh") {
+        ("ŋ", rest)
+    } else if let Some(rest) = base.strip_prefix("ng") {
+        ("ŋ", rest)
+    } else if let Some(rest) = base.strip_prefix("nh") {
+        ("ɲ", rest)
+    } else if let Some(rest) = base.strip_prefix("ch") {
+        ("ʧ", rest)
+    } else if let Some(rest) = base.strip_prefix("tr") {
+        ("ʈʂ", rest)
+    } else if let Some(rest) = base.strip_prefix("th") {
+        ("θ", rest)
+    } else if let Some(rest) = base.strip_prefix("ph") {
+        ("f", rest)
+    } else if let Some(rest) = base.strip_prefix("kh") {
+        ("x", rest)
+    } else if let Some(rest) = base.strip_prefix("gh") {
+        ("ɣ", rest)
+    } else if let Some(rest) = base.strip_prefix("qu") {
+        ("kw", rest)
+    } else if let Some(rest) = base.strip_prefix("gi") {
+        if rest.is_empty() {
+            ("ʝ", "i")
+        } else {
+            ("ʝ", rest)
+        }
+    } else if let Some(first) = base.chars().next() {
+        let rest = &base[first.len_utf8()..];
+        match first {
+            'b' => ("b", rest),
+            'c' | 'k' => ("k", rest),
+            'd' => ("z", rest),
+            'đ' => ("d", rest),
+            'g' => ("ɣ", rest),
+            'h' => ("h", rest),
+            'l' => ("l", rest),
+            'm' => ("m", rest),
+            'n' => ("n", rest),
+            'p' => ("p", rest),
+            'r' => ("ɹ", rest),
+            's' => ("ʂ", rest),
+            't' => ("t", rest),
+            'v' => ("v", rest),
+            'x' => ("s", rest),
+            _ => ("", base.as_str()),
+        }
+    } else {
+        return None;
+    };
+
+    if after_onset.is_empty() {
+        return None;
+    }
+
+    let (glide, after_glide) = if onset != "kw" {
+        if let Some(rest) = after_onset.strip_prefix('u') {
+            if rest.starts_with(['e', 'ê', 'y', 'ơ']) {
+                ("w", rest)
+            } else {
+                ("", after_onset)
+            }
+        } else if let Some(rest) = after_onset.strip_prefix('o') {
+            if rest.starts_with(['a', 'ă', 'e']) {
+                ("w", rest)
+            } else {
+                ("", after_onset)
+            }
+        } else {
+            ("", after_onset)
+        }
+    } else {
+        ("", after_onset)
+    };
+
+    let (nucleus, after_nuc) = [
+        ("iê", "iɛ"),
+        ("yê", "iɛ"),
+        ("ia", "iə"),
+        ("ya", "iə"),
+        ("uô", "uə"),
+        ("ua", "uə"),
+        ("ươ", "yə"),
+        ("ưa", "yə"),
+        ("a", "aː"),
+        ("ă", "a"),
+        ("â", "ə"),
+        ("e", "ɛ"),
+        ("ê", "e"),
+        ("i", "i"),
+        ("y", "i"),
+        ("o", "ɔ"),
+        ("ô", "o"),
+        ("ơ", "əː"),
+        ("u", "u"),
+        ("ư", "y"),
+    ]
+    .into_iter()
+    .find_map(|(pat, ipa)| after_glide.strip_prefix(pat).map(|rest| (ipa, rest)))?;
+
+    let coda = match after_nuc {
+        "" => "",
+        "m" => "m",
+        "n" => "n",
+        "ng" => "ŋ",
+        "nh" => "ɲ",
+        "p" => "p",
+        "t" => "t",
+        "c" => "k",
+        "ch" => "c",
+        "i" | "y" => "j",
+        "o" | "u" => "w",
+        _ => return None,
+    };
+
+    Some(format!("{onset}{glide}ˈ{nucleus}{tone}{coda}"))
+}
+
+pub(crate) fn is_extra_homograph(word: &str) -> bool {
+    extra_homograph(word).is_some()
+}
+
+pub(crate) fn is_valid_vi_syllable(word: &str) -> bool {
+    vi_syllable_to_ipa(word).is_some()
+}
+
+fn lookup_vi_only_part(part: &str, dictionary: &SeaDictionary) -> Result<Option<String>> {
+    if let Some(found) = dictionary.lookup(part, false)? {
+        if !found.is_english {
+            return Ok(Some(adapt_phonemes(&found.raw, part, false)));
+        }
+    }
+    if let Some(vi) = vi_syllable_to_ipa(part) {
+        return Ok(Some(vi));
+    }
+    Ok(None)
+}
+
+fn lookup_vi_or_en_part(part: &str, dictionary: &SeaDictionary) -> Result<Option<String>> {
+    let lower = part.to_lowercase();
+    if let Some(ov) = pronunciation_override(&lower) {
+        return Ok(Some(adapt_phonemes(ov, part, true)));
+    }
+    if let Some(vi) = lookup_vi_only_part(part, dictionary)? {
+        return Ok(Some(vi));
+    }
+    if let Some(found) = dictionary.lookup(part, false)? {
+        return Ok(Some(adapt_phonemes(&found.raw, part, found.is_english)));
+    }
+    Ok(None)
+}
+
+fn resolve_non_ascii_oov(token: &str, dictionary: &SeaDictionary) -> Result<Option<String>> {
+    if !RX_HAS_NON_VI_LATIN.is_match(token).unwrap_or(false) {
+        if let Some(vi) = vi_syllable_to_ipa(token) {
+            return Ok(Some(vi));
+        }
+        let boundaries: Vec<usize> = token.char_indices().map(|(i, _)| i).collect();
+        for &b in &boundaries {
+            if b == 0 || b == token.len() {
+                continue;
+            }
+            let prefix = &token[..b];
+            let suffix = &token[b..];
+            if prefix.chars().count() < 2 || suffix.chars().count() < 2 {
+                continue;
+            }
+            if let (Some(p_ph), Some(s_ph)) = (
+                lookup_vi_or_en_part(prefix, dictionary)?,
+                lookup_vi_only_part(suffix, dictionary)?,
+            ) {
+                return Ok(Some(format!("{p_ph} {s_ph}")));
+            }
+        }
+    }
+
+    let ascii = strip_latin_diacritics(token);
+    if !ascii.is_empty() && ascii != token {
+        if let Some(found) = dictionary.lookup(&ascii, true)? {
+            return Ok(Some(adapt_phonemes(&found.raw, &ascii, found.is_english)));
+        }
+        if let Some(compound) = compound_reading(&ascii, dictionary)? {
+            return Ok(Some(compound));
+        }
+        if let Some(spelled) = spell_letters(&ascii) {
+            return Ok(Some(spelled));
+        }
+    }
+    Ok(None)
+}
+
+fn expand_hyphenated_tokens(raw_tokens: Vec<&str>, dictionary: &SeaDictionary) -> Result<Vec<String>> {
+    let mut out = Vec::with_capacity(raw_tokens.len());
+    for token in raw_tokens {
+        if token.contains('-') && RX_STARTS_LETTER.is_match(token).unwrap_or(false) {
+            let lower = token.to_lowercase();
+            let exact_override = pronunciation_override(&lower).is_some();
+            let exact_dict = dictionary.lookup(token, false)?.is_some();
+            let exact_compound = compound_reading(token, dictionary)?.is_some();
+            if !exact_override && !exact_dict && !exact_compound {
+                let parts: Vec<&str> = token.split('-').filter(|s| !s.is_empty()).collect();
+                if parts.len() > 1 {
+                    for p in parts {
+                        out.push(p.to_string());
+                    }
+                    continue;
+                }
+            }
+        }
+        out.push(token.to_string());
+    }
+    Ok(out)
+}
+
 /// Normalize, phonemize, and chunk bilingual text into VITS token sequences.
 pub fn phonemize_chunks(
     text: &str,
     dictionary: &SeaDictionary,
     vocab: &VocabConfig,
 ) -> Result<PhonemizeOutput> {
-    let normalized = normalize_text(text)?;
+    let normalized = normalize_text_with_dict(text, dictionary)?;
     let mut warnings: Vec<String> = Vec::new();
     let mut chunks: Vec<FrontendChunk> = Vec::new();
 
-    let raw_tokens: Vec<&str> = RX_RAW_TOKEN
+    let initial_tokens: Vec<&str> = RX_RAW_TOKEN
         .find_iter(&normalized)
         .filter_map(|m| m.ok().map(|mat| mat.as_str()))
         .collect();
+    let raw_tokens = expand_hyphenated_tokens(initial_tokens, dictionary)?;
+    let raw_refs: Vec<&str> = raw_tokens.iter().map(String::as_str).collect();
 
-    let mut hints = Vec::with_capacity(raw_tokens.len());
-    for &t in &raw_tokens {
+    let mut hints = Vec::with_capacity(raw_refs.len());
+    for &t in &raw_refs {
         hints.push(classify_token_lang(t, dictionary)?);
     }
-    let prefer_english_flags = resolve_homograph_preferences(&raw_tokens, &hints);
+    let prefer_english_flags = resolve_homograph_preferences(&raw_refs, &hints);
 
     let max_phonemes = vocab.max_chunk_phonemes;
     let mut words: Vec<String> = Vec::new();
@@ -689,7 +959,7 @@ pub fn phonemize_chunks(
         let text_str = clean_joined(&words[..count]);
         words.drain(..count);
         phones.drain(..count);
-        if phoneme_str.is_empty() {
+        if is_punct_only_phoneme(&phoneme_str) {
             return Ok(());
         }
         phoneme_str = ensure_terminal_punct(phoneme_str);
@@ -702,7 +972,7 @@ pub fn phonemize_chunks(
         Ok(())
     };
 
-    for (idx, &token) in raw_tokens.iter().enumerate() {
+    for (idx, &token) in raw_refs.iter().enumerate() {
         let lower = token.to_lowercase();
         let mut spoken_token: &str = token;
         let phone_str: String;
@@ -762,9 +1032,13 @@ pub fn phonemize_chunks(
                     phone_str = adapt_phonemes(&found.raw, token, found.is_english);
                 } else if let Some(compound) = compound_reading(token, dictionary)? {
                     phone_str = compound;
+                } else if let Some(oov_fallback) = resolve_non_ascii_oov(token, dictionary)? {
+                    phone_str = oov_fallback;
                 } else {
                     warnings.push(format!("Spelled OOV token: {token}"));
-                    let spelled = spell_letters(token).unwrap_or_default();
+                    let spelled = spell_letters(token)
+                        .or_else(|| spell_letters(&strip_latin_diacritics(token)))
+                        .unwrap_or_default();
                     if spelled.is_empty() {
                         warnings.push(format!("Skipped unpronounceable token: {token}"));
                         continue;
@@ -774,7 +1048,7 @@ pub fn phonemize_chunks(
             }
         } else if token == "…" {
             let Some(resolved) =
-                resolve_ellipsis_punct(&raw_tokens, idx, &phones, in_straight_quote || in_curly_quote)
+                resolve_ellipsis_punct(&raw_refs, idx, &phones, in_straight_quote || in_curly_quote)
             else {
                 continue;
             };
@@ -823,14 +1097,6 @@ pub fn phonemize_chunks(
 
     let rem = words.len();
     flush(rem, &mut words, &mut phones, &mut chunks)?;
-
-    if chunks.is_empty() {
-        chunks.push(FrontendChunk {
-            text: ".".to_string(),
-            phonemes: ".".to_string(),
-            tokens: encode_phonemes_to_tokens(".", vocab)?,
-        });
-    }
 
     Ok(PhonemizeOutput {
         normalized,

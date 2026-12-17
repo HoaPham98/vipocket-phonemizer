@@ -15,20 +15,12 @@ jobs:
         run: |
           curl -fL -o sea_g2p.bin https://github.com/pnnbao97/sea-g2p/releases/download/v0.11.0/sea_g2p.bin
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Run TypeScript 93/93 golden parity suite
-        run: |
-          node ts/cli.ts --dict sea_g2p.bin --vocab vocab.json --test test_cases.json
-
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Run Rust 93/93 golden parity tests
+      - name: Run Rust 98/98 golden parity and CLI tests
         env:
           SEA_G2P_BIN: ${{ github.workspace }}/sea_g2p.bin
         run: |
           cargo test --release
+          cargo run --release -- --dict sea_g2p.bin --test test_cases.json

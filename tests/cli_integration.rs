@@ -1,0 +1,132 @@
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use serde_json::Value;
+use vipocket_phonemizer::{phonemize_chunks, SeaDictionary, VocabConfig};
+
+fn locate_sea_g2p_bin() -> PathBuf {
+    if let Ok(p) = std::env::var("SEA_G2P_BIN") {
+        let path = PathBuf::from(p);
+        if path.is_file() {
+            return path;
+        }
+    }
+    for cand in [
+        "sea_g2p.bin",
+        "../ViPocket-TTS/frontend/sea_g2p.bin",
+        "../ViPocket-TTS/.venvs/sources/Lib/site-packages/sea_g2p/sea_g2p.bin",
+    ] {
+        let path = Path::new(cand);
+        if path.is_file() {
+            return path.to_path_buf();
+        }
+    }
+    panic!("Could not find sea_g2p.bin; set SEA_G2P_BIN.");
+}
+
+#[test]
+fn cli_jsonl_batch_round_trip() {
+    let bin = env!("CARGO_BIN_EXE_vipocket-phonemizer");
+    let dict_path = locate_sea_g2p_bin();
+    let dict = SeaDictionary::from_file(&dict_path).expect("load dict");
+    let vocab = VocabConfig::default_vipocket_v1().expect("load vocab");
+
+    let inputs = [
+        ("c1", "Xin chào thế giới."),
+        ("c2", "Kiểm tra API key với 150.000đ."),
+        ("c3", "Anh ấy nói: \"In 1984, we ran 2000 tests.\""),
+    ];
+
+    let mut payload = String::new();
+    for (id, text) in &inputs {
+        let line = serde_json::json!({ "id": id, "text": text });
+        payload.push_str(&line.to_string());
+        payload.push('\n');
+    }
+
+    let mut child = Command::new(bin)
+        .arg("--dict")
+        .arg(&dict_path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn vipocket-phonemizer");
+
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(payload.as_bytes())
+        .expect("write stdin");
+
+    let output = child.wait_with_output().expect("wait cli");
+    assert!(
+        output.status.success(),
+        "CLI failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let stdout = String::from_utf8(output.stdout).expect("utf8 stdout");
+    let lines: Vec<&str> = stdout.lines().filter(|l| !l.trim().is_empty()).collect();
+    assert_eq!(lines.len(), inputs.len());
+
+    for ((id, text), line) in inputs.iter().zip(lines.iter()) {
+        let parsed: Value = serde_json::from_str(line).expect("parse jsonl line");
+        let expected = phonemize_chunks(text, &dict, &vocab).expect("phonemize");
+        assert_eq!(parsed["id"], *id);
+        assert_eq!(parsed["normalized"], expected.normalized);
+        assert_eq!(
+            parsed["chunks"],
+            serde_json::to_value(&expected.chunks).unwrap()
+        );
+        assert_eq!(
+            parsed["warnings"],
+            serde_json::to_value(&expected.warnings).unwrap()
+        );
+    }
+}
+
+#[test]
+fn cli_audit_dir_clean_passes_and_missing_fails() {
+    let bin = env!("CARGO_BIN_EXE_vipocket-phonemizer");
+    let dict_path = locate_sea_g2p_bin();
+
+    let tmp_dir = std::env::temp_dir().join(format!("vipocket_audit_test_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir).expect("create temp audit dir");
+    fs::write(
+        tmp_dir.join("chap01.md"),
+        "# Chương 1\n\nXin chào mọi người. Hệ thống API hoạt động tốt.\n",
+    )
+    .expect("write temp md");
+
+    let ok_out = Command::new(bin)
+        .arg("--dict")
+        .arg(&dict_path)
+        .arg("--audit-dir")
+        .arg(&tmp_dir)
+        .output()
+        .expect("run audit-dir");
+    assert!(
+        ok_out.status.success(),
+        "Expected clean audit-dir to pass, stderr: {}",
+        String::from_utf8_lossy(&ok_out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&ok_out.stdout);
+    assert!(stdout.contains("skipped_tokens=0"));
+    assert!(stdout.contains("punct_only_chunks=0"));
+
+    let bad_out = Command::new(bin)
+        .arg("--dict")
+        .arg(&dict_path)
+        .arg("--audit-dir")
+        .arg(tmp_dir.join("nonexistent_subdir"))
+        .output()
+        .expect("run missing audit-dir");
+    assert!(!bad_out.status.success());
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+}

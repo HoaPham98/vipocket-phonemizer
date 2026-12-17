@@ -1,11 +1,11 @@
 # vipocket-phonemizer
 
-Bilingual **Vietnamese–English** G2P phonemizer and VITS tokenizer for **[ViPocket-TTS](https://huggingface.co/mahpaoh/ViPocket-TTS-v1)** (`vipocket-frontend-v2.0.0` / `vipocket-normalizer-v2`), with **1:1 Rust and TypeScript (Node 22+) parity** verified against 93 golden test cases (`test_cases.json`).
+Bilingual **Vietnamese–English** G2P phonemizer and VITS tokenizer for **[ViPocket-TTS](https://huggingface.co/mahpaoh/ViPocket-TTS-v1)** (`vipocket-frontend-v2.1.0` / `vipocket-normalizer-v2.1`), written in **pure Rust** as the single source of truth for Python pipelines, CLI auditing, and mobile apps, verified against 98 golden test cases (`test_cases.json`).
 
 ## Features
 
-- **Pure Rust (`vipocket-phonemizer`):** Reads `sea_g2p.bin` (`SEAP v2` binary dictionary) directly with zero Python/Node runtime dependencies — ready for Rust + Flutter (`flutter_rust_bridge`), mobile, and desktop apps.
-- **Zero-dependency TypeScript (`ts/`):** Runs natively on Node 22+ (`node ts/cli.ts`).
+- **Pure Rust (`vipocket-phonemizer`):** Reads `sea_g2p.bin` (`SEAP v2` binary dictionary) directly with zero Python/Node runtime dependencies — ready for Rust + Flutter (`flutter_rust_bridge`), mobile, desktop, and training pipelines.
+- **Rust CLI Binary (`vipocket-phonemizer`):** Supports JSONL `stdin -> stdout` batching, `--text`, `--test`, `--update-golden`, and `--audit-dir` real-book stress-test gates.
 - **Frozen `vipocket-v1` Vocabulary (`vocab.json`):** 84 IPA phoneme tokens with `add_blank = true` (`[0, bos, 0, p1, 0, ..., eos, 0]`) and automatic chunking (`<= 240` phonemes / `<= 240` chars), keeping 100% backward compatibility with `v1` models.
 - **Bilingual Rules (v2):**
   - Deterministic ±2-word asymmetric context disambiguation + iterative sentence propagation for 231 `common` homographs and `EXTRA_HOMOGRAPHS` (`run`, `ran`, `hang`, `hung`, `rang`, `rung`, `dim`, `ray`, `tin`, `nun`).
@@ -45,11 +45,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-## TypeScript (Node 22+) Usage
+## CLI Usage
 
 ```bash
-node ts/cli.ts --dict sea_g2p.bin --vocab vocab.json --text "Bạn cần kiểm tra lại API key trong phần settings."
-node ts/cli.ts --dict sea_g2p.bin --vocab vocab.json --test test_cases.json
+cargo run --release -- --dict sea_g2p.bin --text "Bạn cần kiểm tra lại API key trong phần settings."
+cargo run --release -- --dict sea_g2p.bin --test test_cases.json
+cargo run --release -- --dict sea_g2p.bin --audit-dir path/to/book_chapters
 ```
 
 ## ONNX Model Weights

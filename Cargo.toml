@@ -1,13 +1,17 @@
 [package]
 name = "vipocket-phonemizer"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "Bilingual Vietnamese-English G2P phonemizer and VITS tokenizer for ViPocket-TTS (1:1 Rust & TypeScript parity)."
+description = "Bilingual Vietnamese-English G2P phonemizer and VITS tokenizer for ViPocket-TTS (Rust single source of truth)."
 repository = "https://github.com/HoaPham98/vipocket-phonemizer"
 readme = "README.md"
 keywords = ["tts", "phonemizer", "g2p", "vietnamese", "ipa"]
 categories = ["text-processing", "multimedia::audio"]
+
+[[bin]]
+name = "vipocket-phonemizer"
+path = "src/bin/vipocket-phonemizer.rs"
 
 [dependencies]
 fancy-regex = "0.14"
