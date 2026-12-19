@@ -10,7 +10,7 @@ use crate::dict::{has_vi_diacritic, SeaDictionary};
 use crate::normalize::normalize_text_with_dict;
 use crate::{PhonemizerError, Result, DEFAULT_VOCAB_JSON};
 
-pub const FRONTEND_REVISION: &str = "vipocket-frontend-v2.1.0";
+pub const FRONTEND_REVISION: &str = "vipocket-frontend-v2.1.2";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct VocabConfig {
@@ -174,8 +174,21 @@ static SPELLED_ACRONYMS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     ])
 });
 
-static UPPERCASE_SPELLED_ACRONYMS: LazyLock<HashSet<&'static str>> =
-    LazyLock::new(|| HashSet::from(["AI", "UI", "UX", "VC", "IDE", "ID", "INT", "G"]));
+static UPPERCASE_SPELLED_ACRONYMS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    HashSet::from([
+        "AI", "UI", "UX", "VC", "IDE", "ID", "INT", "G", "IQ", "EQ", "AQ", "QA", "HR", "PR", "CV",
+        "VR", "AR", "IT", "US", "UK", "EU", "UN",
+    ])
+});
+
+static PRONOUNCEABLE_3LETTER_CAPS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    HashSet::from([
+        "PIN", "PRO", "MAX", "MIN", "TOP", "HOT", "NEW", "OLD", "YES", "NOT", "THE", "AND", "FOR",
+        "YOU", "ALL", "ONE", "TWO", "SIX", "TEN", "NET", "WEB", "BOX", "MAC", "WIN", "ZIP", "LAB",
+        "HUB", "BOT", "DEV", "OPS", "DOC", "LOG", "BUG", "FIX", "TAG", "KEY", "MAP", "SET", "GET",
+        "PUT", "RUN", "ADD", "END", "FUN", "BIT", "GAS", "OIL", "TAX", "LED",
+    ])
+});
 
 #[inline]
 fn is_explicit_spelled_acronym(token: &str) -> bool {
@@ -195,6 +208,18 @@ fn spell_letters(word: &str) -> Option<String> {
         parts.push(if idx + 1 == chars.len() { pri } else { sec });
     }
     Some(parts.join(" "))
+}
+
+fn is_concatenated_spelling(adapted: &str, spelled: &str) -> bool {
+    if spelled.is_empty() {
+        return false;
+    }
+    let strip = |s: &str| -> String {
+        s.chars()
+            .filter(|&c| c != ' ' && c != 'ˈ' && c != 'ˌ')
+            .collect()
+    };
+    strip(adapted) == strip(spelled)
 }
 
 fn extra_homograph(lower: &str) -> Option<&'static str> {
@@ -972,6 +997,15 @@ pub fn phonemize_chunks(
         Ok(())
     };
 
+    let (alpha_multi_count, any_lower) = raw_refs.iter().fold((0usize, false), |(cnt, has_lo), &tok| {
+        if tok.chars().count() >= 2 && tok.chars().any(|c| c.is_alphabetic()) {
+            (cnt + 1, has_lo || tok.chars().any(|c| c.is_lowercase()))
+        } else {
+            (cnt, has_lo)
+        }
+    });
+    let is_all_caps_heading = alpha_multi_count >= 2 && !any_lower;
+
     for (idx, &token) in raw_refs.iter().enumerate() {
         let lower = token.to_lowercase();
         let mut spoken_token: &str = token;
@@ -989,8 +1023,21 @@ pub fn phonemize_chunks(
         } else if RX_STARTS_LETTER.is_match(token).unwrap_or(false) {
             let override_val = pronunciation_override(&lower);
             let explicit_spelled = is_explicit_spelled_acronym(token);
+            let is_ascii_upper_2 =
+                token.len() == 2 && token.bytes().all(|b| b.is_ascii_uppercase());
+            let is_ascii_upper_3 =
+                token.len() == 3 && token.bytes().all(|b| b.is_ascii_uppercase());
+            let is_pronounceable_3 =
+                is_ascii_upper_3 && PRONOUNCEABLE_3LETTER_CAPS.contains(token);
+            let force_short_spell = override_val.is_none()
+                && !is_all_caps_heading
+                && (is_ascii_upper_2 || (is_ascii_upper_3 && !is_pronounceable_3));
             let is_spelled_acronym = override_val.is_none()
-                && (explicit_spelled || RX_ALL_CAPS_ACRONYM.is_match(token).unwrap_or(false));
+                && !is_pronounceable_3
+                && (explicit_spelled
+                    || force_short_spell
+                    || (!is_all_caps_heading
+                        && RX_ALL_CAPS_ACRONYM.is_match(token).unwrap_or(false)));
             let is_plural_acronym =
                 override_val.is_none() && RX_PLURAL_ACRONYM.is_match(token).unwrap_or(false);
 
@@ -1007,15 +1054,24 @@ pub fn phonemize_chunks(
                 let last_ch = stem.chars().last().unwrap_or('A');
                 phone_str = format!("{base_phones}{}", plural_acronym_suffix(last_ch));
             } else if is_spelled_acronym {
-                let dict_en = dictionary.lookup(token, true)?;
-                if !explicit_spelled
-                    && dict_en
+                if explicit_spelled || force_short_spell {
+                    phone_str = spell_letters(token).unwrap_or_default();
+                } else {
+                    let dict_en = dictionary.lookup(token, true)?;
+                    if dict_en
                         .as_ref()
                         .is_some_and(|d| d.is_english && !d.is_common)
-                {
-                    phone_str = adapt_phonemes(&dict_en.unwrap().raw, token, true);
-                } else {
-                    phone_str = spell_letters(token).unwrap_or_default();
+                    {
+                        let adapted = adapt_phonemes(&dict_en.unwrap().raw, token, true);
+                        let spelled = spell_letters(token).unwrap_or_default();
+                        if is_concatenated_spelling(&adapted, &spelled) {
+                            phone_str = spelled;
+                        } else {
+                            phone_str = adapted;
+                        }
+                    } else {
+                        phone_str = spell_letters(token).unwrap_or_default();
+                    }
                 }
             } else {
                 let prefer_en = prefer_english_flags.get(idx).copied().unwrap_or(false);
