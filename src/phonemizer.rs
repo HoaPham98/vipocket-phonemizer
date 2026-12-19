@@ -301,7 +301,7 @@ pub fn adapt_phonemes(raw: &str, source_word: &str, is_english: bool) -> String 
                 '4' => mapped.push('↓'),
                 '5' => mapped.push_str("ʔ↗"),
                 '6' => mapped.push_str("ʔ↓"),
-                'ˌ' => {}
+                'ˌ' => mapped.push('ˈ'),
                 _ => mapped.push(ch),
             }
         }

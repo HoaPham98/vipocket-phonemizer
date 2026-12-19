@@ -248,6 +248,18 @@ fn vietnamese_strips_secondary_stress_while_english_keeps_it() {
             !ph.contains('ˌ'),
             "Expected zero 'ˌ' in Vietnamese sentence '{sentence}', got '{ph}'"
         );
+        if sentence.contains("triệt để") {
+            assert!(
+                ph.contains("dˈe↓"),
+                "Expected 'để' promoted to primary stress dˈe↓ in '{sentence}', got '{ph}'"
+            );
+        }
+        if sentence.contains("làm nên") {
+            assert!(
+                ph.contains("nˈen"),
+                "Expected 'nên' promoted to primary stress nˈen in '{sentence}', got '{ph}'"
+            );
+        }
         assert!(
             warnings.is_empty(),
             "Unexpected warnings for '{sentence}': {warnings:?}"
