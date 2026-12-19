@@ -1,5 +1,5 @@
 {
-  "frontend_revision": "vipocket-frontend-v2.1.2",
+  "frontend_revision": "vipocket-frontend-v2.1.3",
   "normalizer_revision": "vipocket-normalizer-v2.1",
   "vocab_version": "vipocket-v1",
   "cases": [
@@ -19,7 +19,7 @@
       "expected_chunks": [
         {
           "text": "Ma mà má mả mã mạ.",
-          "phonemes": "mˈaː mˌaː↘ mˈaː↗ mˈaː↓ mˈaːʔ↗ mˈaːʔ↓.",
+          "phonemes": "mˈaː maː↘ mˈaː↗ mˈaː↓ mˈaːʔ↗ mˈaːʔ↓.",
           "tokens": [
             0,
             1,
@@ -35,8 +35,6 @@
             3,
             0,
             39,
-            0,
-            23,
             0,
             28,
             0,
@@ -221,7 +219,7 @@
       "expected_chunks": [
         {
           "text": "Bác sĩ bảo mẫu mã này khá bền, nhưng vẫn cần giữ gìn cẩn thận kẻo vỡ hỏng giữa chừng.",
-          "phonemes": "bˈaː↗c ʂˈiʔ↗ bˈaː↓w mˈəʔ↗w mˈaːʔ↗ nˈa↘j xˈaː↗ bˈe↘n, ɲˌyŋ vˌəʔ↗n kˈə↘n ʝˈyʔ↗ zˈi↘n kˈə↓n θˈəʔ↓n kˈɛ↓w vˈəːʔ↗ hˈɔ↓ŋ ʝˈyəʔ↗ ʧˈy↘ŋ.",
+          "phonemes": "bˈaː↗c ʂˈiʔ↗ bˈaː↓w mˈəʔ↗w mˈaːʔ↗ nˈa↘j xˈaː↗ bˈe↘n, ɲyŋ vəʔ↗n kˈə↘n ʝˈyʔ↗ zˈi↘n kˈə↓n θˈəʔ↓n kˈɛ↓w vˈəːʔ↗ hˈɔ↓ŋ ʝˈyəʔ↗ ʧˈy↘ŋ.",
           "tokens": [
             0,
             1,
@@ -334,8 +332,6 @@
             0,
             68,
             0,
-            23,
-            0,
             50,
             0,
             55,
@@ -343,8 +339,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             59,
             0,
@@ -503,7 +497,7 @@
       "expected_chunks": [
         {
           "text": "Thanh niên trung thực giữ gìn sách vở sạch sẽ.",
-          "phonemes": "θˈæɲ nˈiɛn ʈʂˈuŋ θˈyʔ↓c ʝˈyʔ↗ zˈi↘n ʂˈæ↗c vˈəː↓ ʂˈæʔ↓c ʂˌɛʔ↗.",
+          "phonemes": "θˈæɲ nˈiɛn ʈʂˈuŋ θˈyʔ↓c ʝˈyʔ↗ zˈi↘n ʂˈæ↗c vˈəː↓ ʂˈæʔ↓c ʂɛʔ↗.",
           "tokens": [
             0,
             1,
@@ -620,8 +614,6 @@
             0,
             71,
             0,
-            23,
-            0,
             61,
             0,
             21,
@@ -648,7 +640,7 @@
       "expected_chunks": [
         {
           "text": "Hôm nay bạn có rảnh một chút buổi chiều không?",
-          "phonemes": "hˈom nˈaj bˈaːʔ↓n kˈɔ↗ ɹˈæ↓ɲ mˈoʔ↓t ʧˈu↗t bˈuə↓j ʧˈiɛ↘w xˌoŋ?",
+          "phonemes": "hˈom nˈaj bˈaːʔ↓n kˈɔ↗ ɹˈæ↓ɲ mˈoʔ↓t ʧˈu↗t bˈuə↓j ʧˈiɛ↘w xoŋ?",
           "tokens": [
             0,
             1,
@@ -767,8 +759,6 @@
             0,
             49,
             0,
-            23,
-            0,
             41,
             0,
             55,
@@ -793,7 +783,7 @@
       "expected_chunks": [
         {
           "text": "Tuyệt vời quá! Nghe tự nhiên và mượt mà thật đấy.",
-          "phonemes": "twˈiɛʔ↓t vˈəː↘j kwˈaː↗! ŋˈɛ tˈyʔ↓ ɲˈiɛn vˌaː↘ mˈyəʔ↓t mˌaː↘ θˈəʔ↓t dˈəɪ↗.",
+          "phonemes": "twˈiɛʔ↓t vˈəː↘j kwˈaː↗! ŋˈɛ tˈyʔ↓ ɲˈiɛn vaː↘ mˈyəʔ↓t maː↘ θˈəʔ↓t dˈəɪ↗.",
           "tokens": [
             0,
             1,
@@ -880,8 +870,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -907,8 +895,6 @@
             3,
             0,
             39,
-            0,
-            23,
             0,
             28,
             0,
@@ -1095,7 +1081,7 @@
       "expected_chunks": [
         {
           "text": "Bán hàng cho bạn bản mẫu mới nhất.",
-          "phonemes": "bˈaː↗n hˈaː↘ŋ ʧˌɔ bˈaːʔ↓n bˈaː↓n mˈəʔ↗w mˈəː↗j ɲˈə↗t.",
+          "phonemes": "bˈaː↗n hˈaː↘ŋ ʧɔ bˈaːʔ↓n bˈaː↓n mˈəʔ↗w mˈəː↗j ɲˈə↗t.",
           "tokens": [
             0,
             1,
@@ -1129,8 +1115,6 @@
             3,
             0,
             78,
-            0,
-            23,
             0,
             58,
             0,
@@ -2735,7 +2719,7 @@
       "expected_chunks": [
         {
           "text": "Vấn đề này xảy ra vì lý do kỹ thuật.",
-          "phonemes": "vˈə↗n dˈe↘ nˈa↘j sˈa↓j ɹˈaː vˌi↘ lˈi↗ zˈɔ kˈiʔ↗ θwˈəʔ↓t.",
+          "phonemes": "vˈə↗n dˈe↘ nˈa↘j sˈa↓j ɹˈaː vi↘ lˈi↗ zˈɔ kˈiʔ↗ θwˈəʔ↓t.",
           "tokens": [
             0,
             1,
@@ -2797,8 +2781,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             35,
             0,
@@ -2871,7 +2853,7 @@
       "expected_chunks": [
         {
           "text": "Nhấn nút để do it now ngay lập tức.",
-          "phonemes": "ɲˈə↗n nˈu↗t dˌe↓ dˈuː ɪt nˈaʊ ŋˈaj lˈəʔ↓p tˈy↗c.",
+          "phonemes": "ɲˈə↗n nˈu↗t de↓ dˈuː ɪt nˈaʊ ŋˈaj lˈəʔ↓p tˈy↗c.",
           "tokens": [
             0,
             1,
@@ -2901,8 +2883,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             32,
             0,
@@ -3194,7 +3174,7 @@
       "expected_chunks": [
         {
           "text": "Hôm nay mình ăn cam rất ngọt và bình an.",
-          "phonemes": "hˈom nˈaj mˈi↘ɲ ˈan kˈaːm ɹˈə↗t ŋˈɔʔ↓t vˌaː↘ bˈi↘ɲ ˈaːn.",
+          "phonemes": "hˈom nˈaj mˈi↘ɲ ˈan kˈaːm ɹˈə↗t ŋˈɔʔ↓t vaː↘ bˈi↘ɲ ˈaːn.",
           "tokens": [
             0,
             1,
@@ -3279,8 +3259,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -3330,7 +3308,7 @@
       "expected_chunks": [
         {
           "text": "Mở live web cam hoặc webcam để thử an audio test.",
-          "phonemes": "mˈəː↓ lˈaɪv wˈɛb kˈæm hwˌaʔ↓c wˈɛbkæm dˌe↓ θˈy↓ æn ˈɔːdɪˌoʊ tˈɛst.",
+          "phonemes": "mˈəː↓ lˈaɪv wˈɛb kˈæm hwaʔ↓c wˈɛbkæm de↓ θˈy↓ æn ˈɔːdɪˌoʊ tˈɛst.",
           "tokens": [
             0,
             1,
@@ -3383,8 +3361,6 @@
             0,
             48,
             0,
-            23,
-            0,
             28,
             0,
             21,
@@ -3412,8 +3388,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             32,
             0,
@@ -3490,14 +3464,12 @@
       "expected_chunks": [
         {
           "text": "Con chip mới rất hot, nhưng ít người biết it works at peak speed.",
-          "phonemes": "kˌɔn ʧˈɪp mˈəː↗j ɹˈə↗t hˈɑːt, ɲˌyŋ ˈi↗t ŋˈyə↘j bˈiɛ↗t ɪt wˈɜːks æt pˈiːk spˈiːd.",
+          "phonemes": "kɔn ʧˈɪp mˈəː↗j ɹˈə↗t hˈɑːt, ɲyŋ ˈi↗t ŋˈyə↘j bˈiɛ↗t ɪt wˈɜːks æt pˈiːk spˈiːd.",
           "tokens": [
             0,
             1,
             0,
             37,
-            0,
-            23,
             0,
             58,
             0,
@@ -3556,8 +3528,6 @@
             3,
             0,
             68,
-            0,
-            23,
             0,
             50,
             0,
@@ -3675,7 +3645,7 @@
       "expected_chunks": [
         {
           "text": "Cần get và set cấu hình, không phải ghép hay sét đánh.",
-          "phonemes": "kˈə↘n ɡˈɛt vˌaː↘ sˈɛt kˈə↗w hˈi↘ɲ, xˌoŋ fˌaː↓j ɣˈɛ↗p hˈaj ʂˈɛ↗t dˈæ↗ɲ.",
+          "phonemes": "kˈə↘n ɡˈɛt vaː↘ sˈɛt kˈə↗w hˈi↘ɲ, xoŋ faː↓j ɣˈɛ↗p hˈaj ʂˈɛ↗t dˈæ↗ɲ.",
           "tokens": [
             0,
             1,
@@ -3703,8 +3673,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -3752,8 +3720,6 @@
             0,
             49,
             0,
-            23,
-            0,
             41,
             0,
             55,
@@ -3761,8 +3727,6 @@
             3,
             0,
             33,
-            0,
-            23,
             0,
             28,
             0,
@@ -3839,14 +3803,12 @@
       "expected_chunks": [
         {
           "text": "Không ai biết về AI này hoạt động ra sao.",
-          "phonemes": "xˌoŋ ˈaːj bˈiɛ↗t vˈe↘ ˌeɪ ˈaɪ nˈa↘j hwˈaːʔ↓t dˈoʔ↓ŋ ɹˈaː ʂˈaːw.",
+          "phonemes": "xoŋ ˈaːj bˈiɛ↗t vˈe↘ ˌeɪ ˈaɪ nˈa↘j hwˈaːʔ↓t dˈoʔ↓ŋ ɹˈaː ʂˈaːw.",
           "tokens": [
             0,
             1,
             0,
             49,
-            0,
-            23,
             0,
             41,
             0,
@@ -3989,7 +3951,7 @@
       "expected_chunks": [
         {
           "text": "Ui da, giao diện UI và UX mới đẹp quá!",
-          "phonemes": "ˈuj zˈaː, ʝˈaːw zˈiɛʔ↓n jˌuː ˈaɪ vˌaː↘ jˌuː ˈɛks mˈəː↗j dˈɛʔ↓p kwˈaː↗!",
+          "phonemes": "ˈuj zˈaː, ʝˈaːw zˈiɛʔ↓n jˌuː ˈaɪ vaː↘ jˌuː ˈɛks mˈəː↗j dˈɛʔ↓p kwˈaː↗!",
           "tokens": [
             0,
             1,
@@ -4061,8 +4023,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -4154,7 +4114,7 @@
       "expected_chunks": [
         {
           "text": "So sánh tốc độ trên CPU, GPU và NPU di động.",
-          "phonemes": "ʂˈɔ ʂˈæ↗ɲ tˈo↗k dˈoʔ↓ ʈʂˈen sˌiː pˌiː jˈuː, ʤˌiː pˌiː jˈuː vˌaː↘ ˌɛn pˌiː jˈuː zˈi dˈoʔ↓ŋ.",
+          "phonemes": "ʂˈɔ ʂˈæ↗ɲ tˈo↗k dˈoʔ↓ ʈʂˈen sˌiː pˌiː jˈuː, ʤˌiː pˌiː jˈuː vaː↘ ˌɛn pˌiː jˈuː zˈi dˈoʔ↓ŋ.",
           "tokens": [
             0,
             1,
@@ -4279,8 +4239,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -4360,7 +4318,7 @@
       "expected_chunks": [
         {
           "text": "Gọi API từ SDK để chạy TTS và ASR trên điện thoại.",
-          "phonemes": "ɣˈɔʔ↓j ˌeɪ pˌiː ˈaɪ tˌy↘ ˌɛs dˌiː kˈeɪ dˌe↓ ʧˈaʔ↓j tˌiː tˌiː ˈɛs vˌaː↘ ˌeɪ ˌɛs ˈɑːɹ ʈʂˈen dˈiɛʔ↓n θwˈaːʔ↓j.",
+          "phonemes": "ɣˈɔʔ↓j ˌeɪ pˌiː ˈaɪ ty↘ ˌɛs dˌiː kˈeɪ de↓ ʧˈaʔ↓j tˌiː tˌiː ˈɛs vaː↘ ˌeɪ ˌɛs ˈɑːɹ ʈʂˈen dˈiɛʔ↓n θwˈaːʔ↓j.",
           "tokens": [
             0,
             1,
@@ -4407,8 +4365,6 @@
             0,
             45,
             0,
-            23,
-            0,
             50,
             0,
             18,
@@ -4444,8 +4400,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             32,
             0,
@@ -4496,8 +4450,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -4599,7 +4551,7 @@
       "expected_chunks": [
         {
           "text": "Xuất model sang ONNX, đọc file JSON và dùng ít RAM.",
-          "phonemes": "swˈə↗t mˈɑːdəl sˈæŋ ˈɑːnɪks, dˈɔʔ↓k fˈaɪl ʤˈeɪsən vˌaː↘ zˈu↘ŋ ˈi↗t ɹˈæm.",
+          "phonemes": "swˈə↗t mˈɑːdəl sˈæŋ ˈɑːnɪks, dˈɔʔ↓k fˈaɪl ʤˈeɪsən vaː↘ zˈu↘ŋ ˈi↗t ɹˈæm.",
           "tokens": [
             0,
             1,
@@ -4706,8 +4658,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -4768,7 +4718,7 @@
       "expected_chunks": [
         {
           "text": "Hỗ trợ tốt iOS, macOS và kết nối WiFi ổn định.",
-          "phonemes": "hˈoʔ↗ ʈʂˈəːʔ↓ tˈo↗t aɪ oʊ ˈɛs, mˈæk oʊ ˈɛs vˌaː↘ kˈe↗t nˈo↗j wˈaɪfaɪ ˈo↓n dˈiʔ↓ɲ.",
+          "phonemes": "hˈoʔ↗ ʈʂˈəːʔ↓ tˈo↗t aɪ oʊ ˈɛs, mˈæk oʊ ˈɛs vaː↘ kˈe↗t nˈo↗j wˈaɪfaɪ ˈo↓n dˈiʔ↓ɲ.",
           "tokens": [
             0,
             1,
@@ -4860,8 +4810,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -4955,7 +4903,7 @@
       "expected_chunks": [
         {
           "text": "Chuyển đổi từ FP ba mươi hai sang FP mười sáu hoặc INT tám trên mạng năm G.",
-          "phonemes": "ʧwˈiɛ↓n dˈo↓j tˌy↘ ˌɛf pˈiː bˈaː mˈyəj hˈaːj ʂˈaːŋ ˌɛf pˈiː mˈyə↘j ʂˈa↗w hwˌaʔ↓c ˌaɪ ˌɛn tˈiː tˈaː↗m ʈʂˈen mˈaːʔ↓ŋ nˈam ʤˈiː.",
+          "phonemes": "ʧwˈiɛ↓n dˈo↓j ty↘ ˌɛf pˈiː bˈaː mˈyəj hˈaːj ʂˈaːŋ ˌɛf pˈiː mˈyə↘j ʂˈa↗w hwaʔ↓c ˌaɪ ˌɛn tˈiː tˈaː↗m ʈʂˈen mˈaːʔ↓ŋ nˈam ʤˈiː.",
           "tokens": [
             0,
             1,
@@ -4989,8 +4937,6 @@
             3,
             0,
             45,
-            0,
-            23,
             0,
             50,
             0,
@@ -5109,8 +5055,6 @@
             34,
             0,
             48,
-            0,
-            23,
             0,
             28,
             0,
@@ -5231,7 +5175,7 @@
       "expected_chunks": [
         {
           "text": "Kiểm tra URL, truy vấn SQL, mã HTML và CSS qua HTTPS.",
-          "phonemes": "kˈiɛ↓m ʈʂˈaː jˌuː ˌɑːɹ ˈɛl, ʈʂwˈi vˈə↗n ˌɛs kjˌuː ˈɛl, mˈaːʔ↗ ˌeɪʧ tˌiː ˌɛm ˈɛl vˌaː↘ sˌiː ˌɛs ˈɛs kwˈaː ˌeɪʧ tˌiː tˌiː pˌiː ˈɛs.",
+          "phonemes": "kˈiɛ↓m ʈʂˈaː jˌuː ˌɑːɹ ˈɛl, ʈʂwˈi vˈə↗n ˌɛs kjˌuː ˈɛl, mˈaːʔ↗ ˌeɪʧ tˌiː ˌɛm ˈɛl vaː↘ sˌiː ˌɛs ˈɛs kwˈaː ˌeɪʧ tˌiː tˌiː pˌiː ˈɛs.",
           "tokens": [
             0,
             1,
@@ -5397,8 +5341,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -5677,7 +5619,7 @@
       "expected_chunks": [
         {
           "text": "Triển khai backend trên Supabase và Kubernetes bằng PyTorch.",
-          "phonemes": "ʈʂˈiɛ↓n xˈaːj bækˈɛnd ʈʂˈen sˈuːpəbeɪs vˌaː↘ kˌuːbɚnˈɛtiːz bˈa↘ŋ pˈaɪtɔːɹʧ.",
+          "phonemes": "ʈʂˈiɛ↓n xˈaːj bækˈɛnd ʈʂˈen sˈuːpəbeɪs vaː↘ kˌuːbɚnˈɛtiːz bˈa↘ŋ pˈaɪtɔːɹʧ.",
           "tokens": [
             0,
             1,
@@ -5761,8 +5703,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -5853,7 +5793,7 @@
       "expected_chunks": [
         {
           "text": "Dùng LangChain, LangGraph và Ollama để chạy Qwen và DeepSeek.",
-          "phonemes": "zˈu↘ŋ lˈæŋʧeɪn, lˈæŋɡɹæf vˌaː↘ oʊlˈɑːmə dˌe↓ ʧˈaʔ↓j kwˈɛn vˌaː↘ dˈiːp sˈiːk.",
+          "phonemes": "zˈu↘ŋ lˈæŋʧeɪn, lˈæŋɡɹæf vaː↘ oʊlˈɑːmə de↓ ʧˈaʔ↓j kwˈɛn vaː↘ dˈiːp sˈiːk.",
           "tokens": [
             0,
             1,
@@ -5910,8 +5850,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -5939,8 +5877,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             32,
             0,
@@ -5975,8 +5911,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -6029,7 +5963,7 @@
       "expected_chunks": [
         {
           "text": "Quy trình fine-tuning và zero-shot voice conversion.",
-          "phonemes": "kwˈi ʈʂˈi↘ɲ fˈaɪn tˈuːnɪŋ vˌaː↘ zˈiəɹoʊ ʃˈɑːt vˈɔɪs kənvˈɜːʒən.",
+          "phonemes": "kwˈi ʈʂˈi↘ɲ fˈaɪn tˈuːnɪŋ vaː↘ zˈiəɹoʊ ʃˈɑːt vˈɔɪs kənvˈɜːʒən.",
           "tokens": [
             0,
             1,
@@ -6087,8 +6021,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -6179,7 +6111,7 @@
       "expected_chunks": [
         {
           "text": "Chạy thử trên RunPod và OpenRouter với ChatGPT.",
-          "phonemes": "ʧˈaʔ↓j θˈy↓ ʈʂˈen ɹˈʌnpɑːd vˌaː↘ ˈoʊpən ɹˈaʊɾɚ vˌəː↗j ʧˈæt ʤˌiːpˌiːtˈiː.",
+          "phonemes": "ʧˈaʔ↓j θˈy↓ ʈʂˈen ɹˈʌnpɑːd vaː↘ ˈoʊpən ɹˈaʊɾɚ vəː↗j ʧˈæt ʤˌiːpˌiːtˈiː.",
           "tokens": [
             0,
             1,
@@ -6240,8 +6172,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -6279,8 +6209,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             59,
             0,
@@ -6349,7 +6277,7 @@
       "expected_chunks": [
         {
           "text": "Dự án ViPocket kết hợp VieNeu, Kokoro và Antigravity.",
-          "phonemes": "zˈyʔ↓ ˈaː↗n vˌiːpˈɑːkɪt kˈe↗t hˈəːʔ↓p vˌiːˈɛn jˈuː, kˈoʊkəɹoʊ vˌaː↘ ˌæntiɡɹˈævɪti.",
+          "phonemes": "zˈyʔ↓ ˈaː↗n vˌiːpˈɑːkɪt kˈe↗t hˈəːʔ↓p vˌiːˈɛn jˈuː, kˈoʊkəɹoʊ vaː↘ ˌæntiɡɹˈævɪti.",
           "tokens": [
             0,
             1,
@@ -6480,8 +6408,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -6538,7 +6464,7 @@
       "expected_chunks": [
         {
           "text": "Đặt cấu hình Nginx và xác thực OAuth trong file YAML.",
-          "phonemes": "dˈaʔ↓t kˈə↗w hˈi↘ɲ ˈɛnʤɪn ˈɛks vˌaː↘ sˈaː↗c θˈyʔ↓c oʊ ˈɔːθ ʈʂˈɔŋ fˈaɪl jˈæməl.",
+          "phonemes": "dˈaʔ↓t kˈə↗w hˈi↘ɲ ˈɛnʤɪn ˈɛks vaː↘ sˈaː↗c θˈyʔ↓c oʊ ˈɔːθ ʈʂˈɔŋ fˈaɪl jˈæməl.",
           "tokens": [
             0,
             1,
@@ -6606,8 +6532,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -6714,7 +6638,7 @@
       "expected_chunks": [
         {
           "text": "Tổng hóa đơn là một trăm năm mươi nghìn đồng, giảm hai mươi phần trăm còn một trăm hai mươi nghìn.",
-          "phonemes": "tˈo↓ŋ hwˈaː↗ dˈəːn lˌaː↘ mˈoʔ↓t ʈʂˈam nˈam mˈyəj ŋˈi↘n dˈo↘ŋ, ʝˈaː↓m hˈaːj mˈyəj fˈə↘n ʈʂˈam kˌɔ↘n mˈoʔ↓t ʈʂˈam hˈaːj mˈyəj ŋˈi↘n.",
+          "phonemes": "tˈo↓ŋ hwˈaː↗ dˈəːn laː↘ mˈoʔ↓t ʈʂˈam nˈam mˈyəj ŋˈi↘n dˈo↘ŋ, ʝˈaː↓m hˈaːj mˈyəj fˈə↘n ʈʂˈam kɔ↘n mˈoʔ↓t ʈʂˈam hˈaːj mˈyəj ŋˈi↘n.",
           "tokens": [
             0,
             1,
@@ -6758,8 +6682,6 @@
             3,
             0,
             38,
-            0,
-            23,
             0,
             28,
             0,
@@ -6907,8 +6829,6 @@
             0,
             37,
             0,
-            23,
-            0,
             58,
             0,
             18,
@@ -6994,7 +6914,7 @@
       "expected_chunks": [
         {
           "text": "Chi phí thuê GPU khoảng mười lăm đô la đến ba mươi đô la mỹ, tương đương bảy trăm năm mươi nghìn đồng.",
-          "phonemes": "ʧˈi fˈi↗ θwˈe ʤˌiː pˌiː jˈuː xwˌaː↓ŋ mˈyə↘j lˈam dˈo lˈaː dˌe↗n bˈaː mˈyəj dˈo lˈaː mˈiʔ↗, tˈyəŋ dˈyəŋ bˈa↓j ʈʂˈam nˈam mˈyəj ŋˈi↘n dˈo↘ŋ.",
+          "phonemes": "ʧˈi fˈi↗ θwˈe ʤˌiː pˌiː jˈuː xwaː↓ŋ mˈyə↘j lˈam dˈo lˈaː de↗n bˈaː mˈyəj dˈo lˈaː mˈiʔ↗, tˈyəŋ dˈyəŋ bˈa↓j ʈʂˈam nˈam mˈyəj ŋˈi↘n dˈo↘ŋ.",
           "tokens": [
             0,
             1,
@@ -7061,8 +6981,6 @@
             0,
             48,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -7116,8 +7034,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             32,
             0,
@@ -7290,7 +7206,7 @@
       "expected_chunks": [
         {
           "text": "Gói tải nặng hai mươi phẩy hai mê ga bai, dùng sáu mươi tám mê ga bai RAM trên máy tám ghi ga bai và ổ một tê ra bai.",
-          "phonemes": "ɣˈɔ↗j tˈaː↓j nˈaʔ↓ŋ hˈaːj mˈyəj fˈəɪ↓ hˈaːj mˈe ɣˈaː bˈaːj, zˈu↘ŋ ʂˈa↗w mˈyəj tˈaː↗m mˈe ɣˈaː bˈaːj ɹˈæm ʈʂˈen mˈa↗j tˈaː↗m ɣˈi ɣˈaː bˈaːj vˌaː↘ ˈo↓ mˈoʔ↓t tˈe ɹˈaː bˈaːj.",
+          "phonemes": "ɣˈɔ↗j tˈaː↓j nˈaʔ↓ŋ hˈaːj mˈyəj fˈəɪ↓ hˈaːj mˈe ɣˈaː bˈaːj, zˈu↘ŋ ʂˈa↗w mˈyəj tˈaː↗m mˈe ɣˈaː bˈaːj ɹˈæm ʈʂˈen mˈa↗j tˈaː↗m ɣˈi ɣˈaː bˈaːj vaː↘ ˈo↓ mˈoʔ↓t tˈe ɹˈaː bˈaːj.",
           "tokens": [
             0,
             1,
@@ -7575,8 +7491,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -7652,7 +7566,7 @@
       "expected_chunks": [
         {
           "text": "Độ trễ hai trăm hai mươi mi li giây ở tần số lấy mẫu hai mươi bốn ki lô héc và xung nhịp ba phẩy năm ghi ga héc.",
-          "phonemes": "dˈoʔ↓ ʈʂˈeʔ↗ hˈaːj ʈʂˈam hˈaːj mˈyəj mˈi lˈi ʝˈəɪ ˈəː↓ tˈə↘n ʂˈo↗ lˈəɪ↗ mˈəʔ↗w hˈaːj mˈyəj bˈo↗n kˈi lˈo hˈɛ↗c vˌaː↘ sˈuŋ ɲˈiʔ↓p bˈaː fˈəɪ↓ nˈam ɣˈi ɣˈaː hˈɛ↗c.",
+          "phonemes": "dˈoʔ↓ ʈʂˈeʔ↗ hˈaːj ʈʂˈam hˈaːj mˈyəj mˈi lˈi ʝˈəɪ ˈəː↓ tˈə↘n ʂˈo↗ lˈəɪ↗ mˈəʔ↗w hˈaːj mˈyəj bˈo↗n kˈi lˈo hˈɛ↗c vaː↘ sˈuŋ ɲˈiʔ↓p bˈaː fˈəɪ↓ nˈam ɣˈi ɣˈaː hˈɛ↗c.",
           "tokens": [
             0,
             1,
@@ -7880,8 +7794,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -7992,7 +7904,7 @@
       "expected_chunks": [
         {
           "text": "Quãng đường dài mười hai ki lô mét, hộp nặng hai phẩy năm ki lô gam và dày mười lăm mi li mét.",
-          "phonemes": "kwˈaːʔ↗ŋ dˈyə↘ŋ zˈaː↘j mˈyə↘j hˈaːj kˈi lˈo mˈɛ↗t, hˈoʔ↓p nˈaʔ↓ŋ hˈaːj fˈəɪ↓ nˈam kˈi lˈo ɣˈaːm vˌaː↘ zˈa↘j mˈyə↘j lˈam mˈi lˈi mˈɛ↗t.",
+          "phonemes": "kwˈaːʔ↗ŋ dˈyə↘ŋ zˈaː↘j mˈyə↘j hˈaːj kˈi lˈo mˈɛ↗t, hˈoʔ↓p nˈaʔ↓ŋ hˈaːj fˈəɪ↓ nˈam kˈi lˈo ɣˈaːm vaː↘ zˈa↘j mˈyə↘j lˈam mˈi lˈi mˈɛ↗t.",
           "tokens": [
             0,
             1,
@@ -8191,8 +8103,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -8280,7 +8190,7 @@
       "expected_chunks": [
         {
           "text": "Nhiệt độ ngoài trời là ba mươi bảy phẩy năm độ xê, trong tủ đông khoảng âm mười tám độ xê.",
-          "phonemes": "ɲˈiɛʔ↓t dˈoʔ↓ ŋwˈaː↘j ʈʂˈəː↘j lˌaː↘ bˈaː mˈyəj bˈa↓j fˈəɪ↓ nˈam dˈoʔ↓ sˈe, ʈʂˈɔŋ tˈu↓ dˈoŋ xwˌaː↓ŋ ˈəm mˈyə↘j tˈaː↗m dˈoʔ↓ sˈe.",
+          "phonemes": "ɲˈiɛʔ↓t dˈoʔ↓ ŋwˈaː↘j ʈʂˈəː↘j laː↘ bˈaː mˈyəj bˈa↓j fˈəɪ↓ nˈam dˈoʔ↓ sˈe, ʈʂˈɔŋ tˈu↓ dˈoŋ xwaː↓ŋ ˈəm mˈyə↘j tˈaː↗m dˈoʔ↓ sˈe.",
           "tokens": [
             0,
             1,
@@ -8346,8 +8256,6 @@
             3,
             0,
             38,
-            0,
-            23,
             0,
             28,
             0,
@@ -8471,8 +8379,6 @@
             0,
             48,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -8554,7 +8460,7 @@
       "expected_chunks": [
         {
           "text": "Tốc độ tăng gấp ba trên bốn lần, đạt từ mười lăm đến hai mươi lăm điểm.",
-          "phonemes": "tˈo↗k dˈoʔ↓ tˈaŋ ɣˈə↗p bˈaː ʈʂˈen bˈo↗n lˈə↘n, dˈaːʔ↓t tˌy↘ mˈyə↘j lˈam dˌe↗n hˈaːj mˈyəj lˈam dˈiɛ↓m.",
+          "phonemes": "tˈo↗k dˈoʔ↓ tˈaŋ ɣˈə↗p bˈaː ʈʂˈen bˈo↗n lˈə↘n, dˈaːʔ↓t ty↘ mˈyə↘j lˈam de↗n hˈaːj mˈyəj lˈam dˈiɛ↓m.",
           "tokens": [
             0,
             1,
@@ -8671,8 +8577,6 @@
             0,
             45,
             0,
-            23,
-            0,
             50,
             0,
             18,
@@ -8704,8 +8608,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             32,
             0,
@@ -8778,7 +8680,7 @@
       "expected_chunks": [
         {
           "text": "Phép tính mười hai cộng tám bằng hai mươi và một trăm đến hai mươi lăm bằng bảy mươi lăm.",
-          "phonemes": "fˈɛ↗p tˈi↗ɲ mˈyə↘j hˈaːj kˈoʔ↓ŋ tˈaː↗m bˈa↘ŋ hˈaːj mˈyəj vˌaː↘ mˈoʔ↓t ʈʂˈam dˌe↗n hˈaːj mˈyəj lˈam bˈa↘ŋ bˈa↓j mˈyəj lˈam.",
+          "phonemes": "fˈɛ↗p tˈi↗ɲ mˈyə↘j hˈaːj kˈoʔ↓ŋ tˈaː↗m bˈa↘ŋ hˈaːj mˈyəj vaː↘ mˈoʔ↓t ʈʂˈam de↗n hˈaːj mˈyəj lˈam bˈa↘ŋ bˈa↓j mˈyəj lˈam.",
           "tokens": [
             0,
             1,
@@ -8899,8 +8801,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -8936,8 +8836,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             32,
             0,
@@ -9042,7 +8940,7 @@
       "expected_chunks": [
         {
           "text": "Lập trình bằng C plus plus và C sharp cho hiệu năng cao.",
-          "phonemes": "lˈəʔ↓p ʈʂˈi↘ɲ bˈa↘ŋ sˈiː plˈʌs plˈʌs vˌaː↘ sˈe ʃˈɑːɹp ʧˌɔ hˈiɛʔ↓w nˈaŋ kˈaːw.",
+          "phonemes": "lˈəʔ↓p ʈʂˈi↘ɲ bˈa↘ŋ sˈiː plˈʌs plˈʌs vaː↘ sˈe ʃˈɑːɹp ʧɔ hˈiɛʔ↓w nˈaŋ kˈaːw.",
           "tokens": [
             0,
             1,
@@ -9123,8 +9021,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -9156,8 +9052,6 @@
             3,
             0,
             78,
-            0,
-            23,
             0,
             58,
             0,
@@ -9216,7 +9110,7 @@
       "expected_chunks": [
         {
           "text": "Giá bán lẻ một chấm hai trăm năm mươi chấm không không không đồng chỉ trong ba mươi giây nữa.",
-          "phonemes": "ʝˈaː↗ bˈaː↗n lˈɛ↓ mˈoʔ↓t ʧˈə↗m hˈaːj ʈʂˈam nˈam mˈyəj ʧˈə↗m xˌoŋ xˌoŋ xˌoŋ dˈo↘ŋ ʧˈi↓ ʈʂˈɔŋ bˈaː mˈyəj ʝˈəɪ nˈyəʔ↗.",
+          "phonemes": "ʝˈaː↗ bˈaː↗n lˈɛ↓ mˈoʔ↓t ʧˈə↗m hˈaːj ʈʂˈam nˈam mˈyəj ʧˈə↗m xoŋ xoŋ xoŋ dˈo↘ŋ ʧˈi↓ ʈʂˈɔŋ bˈaː mˈyəj ʝˈəɪ nˈyəʔ↗.",
           "tokens": [
             0,
             1,
@@ -9343,8 +9237,6 @@
             0,
             49,
             0,
-            23,
-            0,
             41,
             0,
             55,
@@ -9353,8 +9245,6 @@
             0,
             49,
             0,
-            23,
-            0,
             41,
             0,
             55,
@@ -9362,8 +9252,6 @@
             3,
             0,
             49,
-            0,
-            23,
             0,
             41,
             0,
@@ -9466,7 +9354,7 @@
       "expected_chunks": [
         {
           "text": "Hôm nay là ngày mười một tháng mười hai năm hai nghìn không trăm hai mươi sáu, cuộc họp bắt đầu lúc mười bốn giờ ba mươi phút.",
-          "phonemes": "hˈom nˈaj lˌaː↘ ŋˈa↘j mˈyə↘j mˈoʔ↓t θˈaː↗ŋ mˈyə↘j hˈaːj nˈam hˈaːj ŋˈi↘n xˌoŋ ʈʂˈam hˈaːj mˈyəj ʂˈa↗w, kˈuəʔ↓c hˈɔʔ↓p bˈa↗t dˈə↘w lˌu↗c mˈyə↘j bˈo↗n ʝˈəː↘ bˈaː mˈyəj fˈu↗t.",
+          "phonemes": "hˈom nˈaj laː↘ ŋˈa↘j mˈyə↘j mˈoʔ↓t θˈaː↗ŋ mˈyə↘j hˈaːj nˈam hˈaːj ŋˈi↘n xoŋ ʈʂˈam hˈaːj mˈyəj ʂˈa↗w, kˈuəʔ↓c hˈɔʔ↓p bˈa↗t dˈə↘w lu↗c mˈyə↘j bˈo↗n ʝˈəː↘ bˈaː mˈyəj fˈu↗t.",
           "tokens": [
             0,
             1,
@@ -9492,8 +9380,6 @@
             3,
             0,
             38,
-            0,
-            23,
             0,
             28,
             0,
@@ -9619,8 +9505,6 @@
             0,
             49,
             0,
-            23,
-            0,
             41,
             0,
             55,
@@ -9733,8 +9617,6 @@
             0,
             38,
             0,
-            23,
-            0,
             46,
             0,
             19,
@@ -9830,7 +9712,7 @@
       "expected_chunks": [
         {
           "text": "Sự kiện diễn ra vào ngày năm tháng chín năm hai nghìn không trăm hai mươi sáu lúc tám giờ năm phút mười lăm giây.",
-          "phonemes": "ʂˈyʔ↓ kˈiɛʔ↓n zˈiɛʔ↗n ɹˈaː vˈaː↘w ŋˈa↘j nˈam θˈaː↗ŋ ʧˈi↗n nˈam hˈaːj ŋˈi↘n xˌoŋ ʈʂˈam hˈaːj mˈyəj ʂˈa↗w lˌu↗c tˈaː↗m ʝˈəː↘ nˈam fˈu↗t mˈyə↘j lˈam ʝˈəɪ.",
+          "phonemes": "ʂˈyʔ↓ kˈiɛʔ↓n zˈiɛʔ↗n ɹˈaː vˈaː↘w ŋˈa↘j nˈam θˈaː↗ŋ ʧˈi↗n nˈam hˈaːj ŋˈi↘n xoŋ ʈʂˈam hˈaːj mˈyəj ʂˈa↗w lu↗c tˈaː↗m ʝˈəː↘ nˈam fˈu↗t mˈyə↘j lˈam ʝˈəɪ.",
           "tokens": [
             0,
             1,
@@ -9987,8 +9869,6 @@
             0,
             49,
             0,
-            23,
-            0,
             41,
             0,
             55,
@@ -10044,8 +9924,6 @@
             3,
             0,
             38,
-            0,
-            23,
             0,
             46,
             0,
@@ -10152,7 +10030,7 @@
       "expected_chunks": [
         {
           "text": "Cài đặt Python ba chấm mười hai và nâng cấp lên phiên bản hai chấm năm.",
-          "phonemes": "kˈaː↘j dˈaʔ↓t pˈaɪθən bˈaː ʧˈə↗m mˈyə↘j hˈaːj vˌaː↘ nˈəŋ kˈə↗p lˈen fˈiɛn bˈaː↓n hˈaːj ʧˈə↗m nˈam.",
+          "phonemes": "kˈaː↘j dˈaʔ↓t pˈaɪθən bˈaː ʧˈə↗m mˈyə↘j hˈaːj vaː↘ nˈəŋ kˈə↗p lˈen fˈiɛn bˈaː↓n hˈaːj ʧˈə↗m nˈam.",
           "tokens": [
             0,
             1,
@@ -10250,8 +10128,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -10368,7 +10244,7 @@
       "expected_chunks": [
         {
           "text": "Phiên bản v ba phẩy hai đã chạy ổn định trên iOS mười tám chấm hai.",
-          "phonemes": "fˈiɛn bˈaː↓n vˈe bˈaː fˈəɪ↓ hˈaːj dˌaːʔ↗ ʧˈaʔ↓j ˈo↓n dˈiʔ↓ɲ ʈʂˈen aɪ oʊ ˈɛs mˈyə↘j tˈaː↗m ʧˈə↗m hˈaːj.",
+          "phonemes": "fˈiɛn bˈaː↓n vˈe bˈaː fˈəɪ↓ hˈaːj daːʔ↗ ʧˈaʔ↓j ˈo↓n dˈiʔ↓ɲ ʈʂˈen aɪ oʊ ˈɛs mˈyə↘j tˈaː↗m ʧˈə↗m hˈaːj.",
           "tokens": [
             0,
             1,
@@ -10442,8 +10318,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             28,
             0,
@@ -10592,7 +10466,7 @@
       "expected_chunks": [
         {
           "text": "Bản phát hành không chấm mười một chấm không sửa lỗi trên Qwen hai chấm năm.",
-          "phonemes": "bˈaː↓n fˈaː↗t hˈæ↘ɲ xˌoŋ ʧˈə↗m mˈyə↘j mˈoʔ↓t ʧˈə↗m xˌoŋ ʂˈyə↓ lˈoʔ↗j ʈʂˈen kwˈɛn hˈaːj ʧˈə↗m nˈam.",
+          "phonemes": "bˈaː↓n fˈaː↗t hˈæ↘ɲ xoŋ ʧˈə↗m mˈyə↘j mˈoʔ↓t ʧˈə↗m xoŋ ʂˈyə↓ lˈoʔ↗j ʈʂˈen kwˈɛn hˈaːj ʧˈə↗m nˈam.",
           "tokens": [
             0,
             1,
@@ -10638,8 +10512,6 @@
             3,
             0,
             49,
-            0,
-            23,
             0,
             41,
             0,
@@ -10700,8 +10572,6 @@
             3,
             0,
             49,
-            0,
-            23,
             0,
             41,
             0,
@@ -10813,7 +10683,7 @@
       "expected_chunks": [
         {
           "text": "Ứng dụng này dùng ONNX Runtime để chạy model machine learning trực tiếp trên điện thoại.",
-          "phonemes": "ˈy↗ŋ zˈuʔ↓ŋ nˈa↘j zˈu↘ŋ ˈɑːnɪks ɹˈʌntaɪm dˌe↓ ʧˈaʔ↓j mˈɑːdəl məʃˈiːn lˈɜːnɪŋ ʈʂˈyʔ↓c tˈiɛ↗p ʈʂˈen dˈiɛʔ↓n θwˈaːʔ↓j.",
+          "phonemes": "ˈy↗ŋ zˈuʔ↓ŋ nˈa↘j zˈu↘ŋ ˈɑːnɪks ɹˈʌntaɪm de↓ ʧˈaʔ↓j mˈɑːdəl məʃˈiːn lˈɜːnɪŋ ʈʂˈyʔ↓c tˈiɛ↗p ʈʂˈen dˈiɛʔ↓n θwˈaːʔ↓j.",
           "tokens": [
             0,
             1,
@@ -10901,8 +10771,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             32,
             0,
@@ -11067,7 +10935,7 @@
       "expected_chunks": [
         {
           "text": "Bạn cần kiểm tra lại API key và bật chế độ zero-shot voice conversion trong phần settings.",
-          "phonemes": "bˈaːʔ↓n kˈə↘n kˈiɛ↓m ʈʂˈaː lˈaːʔ↓j ˌeɪ pˌiː ˈaɪ kˈiː vˌaː↘ bˈəʔ↓t ʧˈe↗ dˈoʔ↓ zˈiəɹoʊ ʃˈɑːt vˈɔɪs kənvˈɜːʒən ʈʂˈɔŋ fˈə↘n sˈɛɾɪŋz.",
+          "phonemes": "bˈaːʔ↓n kˈə↘n kˈiɛ↓m ʈʂˈaː lˈaːʔ↓j ˌeɪ pˌiː ˈaɪ kˈiː vaː↘ bˈəʔ↓t ʧˈe↗ dˈoʔ↓ zˈiəɹoʊ ʃˈɑːt vˈɔɪs kənvˈɜːʒən ʈʂˈɔŋ fˈə↘n sˈɛɾɪŋz.",
           "tokens": [
             0,
             1,
@@ -11179,8 +11047,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -11347,7 +11213,7 @@
       "expected_chunks": [
         {
           "text": "Hệ thống bên mình đã deploy bản mới lên cloud server chưa?",
-          "phonemes": "hˈeʔ↓ θˈo↗ŋ bˈen mˈi↘ɲ dˌaːʔ↗ dᵻplˈɔɪ bˈaː↓n mˈəː↗j lˈen klˈaʊd sˈɜːvɚ ʧˌyə?",
+          "phonemes": "hˈeʔ↓ θˈo↗ŋ bˈen mˈi↘ɲ daːʔ↗ dᵻplˈɔɪ bˈaː↓n mˈəː↗j lˈen klˈaʊd sˈɜːvɚ ʧyə?",
           "tokens": [
             0,
             1,
@@ -11399,8 +11265,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             28,
             0,
@@ -11496,8 +11360,6 @@
             0,
             78,
             0,
-            23,
-            0,
             50,
             0,
             59,
@@ -11524,7 +11386,7 @@
       "expected_chunks": [
         {
           "text": "Hãy in ra màn hình toàn bộ log của file config trước khi push code lên branch main.",
-          "phonemes": "hˈaʔ↗j ˈin ɹˈaː mˈaː↘n hˈi↘ɲ twˈaː↘n bˈoʔ↓ lˈɔɡ kˌuə↓ fˈaɪl kənfˈɪɡ ʈʂˈyə↗c xˌi pˈʊʃ kˈoʊd lˈen bɹˈænʧ mˈeɪn.",
+          "phonemes": "hˈaʔ↗j ˈin ɹˈaː mˈaː↘n hˈi↘ɲ twˈaː↘n bˈoʔ↓ lˈɔɡ kuə↓ fˈaɪl kənfˈɪɡ ʈʂˈyə↗c xi pˈʊʃ kˈoʊd lˈen bɹˈænʧ mˈeɪn.",
           "tokens": [
             0,
             1,
@@ -11627,8 +11489,6 @@
             0,
             37,
             0,
-            23,
-            0,
             46,
             0,
             59,
@@ -11682,8 +11542,6 @@
             3,
             0,
             49,
-            0,
-            23,
             0,
             35,
             0,
@@ -11765,7 +11623,7 @@
       "expected_chunks": [
         {
           "text": "Chiều nay team mình có buổi review design ngắn khoảng mười lăm phút trên Google Meet nhé!",
-          "phonemes": "ʧˈiɛ↘w nˈaj tˈiːm mˈi↘ɲ kˈɔ↗ bˈuə↓j ɹᵻvjˈuː dɪzˈaɪn ŋˈa↗n xwˌaː↓ŋ mˈyə↘j lˈam fˈu↗t ʈʂˈen ɡˈuːɡəl mˈiːt ɲˈɛ↗!",
+          "phonemes": "ʧˈiɛ↘w nˈaj tˈiːm mˈi↘ɲ kˈɔ↗ bˈuə↓j ɹᵻvjˈuː dɪzˈaɪn ŋˈa↗n xwaː↓ŋ mˈyə↘j lˈam fˈu↗t ʈʂˈen ɡˈuːɡəl mˈiːt ɲˈɛ↗!",
           "tokens": [
             0,
             1,
@@ -11889,8 +11747,6 @@
             49,
             0,
             48,
-            0,
-            23,
             0,
             28,
             0,
@@ -12094,7 +11950,7 @@
       "expected_chunks": [
         {
           "text": "Xin chào mọi người, hôm nay chúng ta sẽ cùng tìm hiểu về kiến trúc ViPocket-TTS chạy hoàn toàn trực tiếp trên điện thoại di động.",
-          "phonemes": "sˈin ʧˈaː↘w mˌɔʔ↓j ŋˈyə↘j, hˈom nˈaj ʧˈu↗ŋ tˈaː ʂˌɛʔ↗ kˈu↘ŋ tˈi↘m hˈiɛ↓w vˈe↘ kˈiɛ↗n ʈʂˈu↗c vˌiːpˈɑːkɪt tˌiː tˌiː ˈɛs ʧˈaʔ↓j hwˈaː↘n twˈaː↘n ʈʂˈyʔ↓c tˈiɛ↗p ʈʂˈen dˈiɛʔ↓n θwˈaːʔ↓j zˈi dˈoʔ↓ŋ.",
+          "phonemes": "sˈin ʧˈaː↘w mɔʔ↓j ŋˈyə↘j, hˈom nˈaj ʧˈu↗ŋ tˈaː ʂɛʔ↗ kˈu↘ŋ tˈi↘m hˈiɛ↓w vˈe↘ kˈiɛ↗n ʈʂˈu↗c vˌiːpˈɑːkɪt tˌiː tˌiː ˈɛs ʧˈaʔ↓j hwˈaː↘n twˈaː↘n ʈʂˈyʔ↓c tˈiɛ↗p ʈʂˈen dˈiɛʔ↓n θwˈaːʔ↓j zˈi dˈoʔ↓ŋ.",
           "tokens": [
             0,
             1,
@@ -12124,8 +11980,6 @@
             3,
             0,
             39,
-            0,
-            23,
             0,
             58,
             0,
@@ -12196,8 +12050,6 @@
             3,
             0,
             71,
-            0,
-            23,
             0,
             61,
             0,
@@ -12485,7 +12337,7 @@
         },
         {
           "text": "Mô hình này kết hợp giọng đọc tiếng Việt tự nhiên của Ngọc Huyền với phát âm tiếng Anh chuẩn xác của Kokoro.",
-          "phonemes": "mˈo hˈi↘ɲ nˈa↘j kˈe↗t hˈəːʔ↓p ʝˈɔʔ↓ŋ dˈɔʔ↓k tˈiɛ↗ŋ vˈiɛʔ↓t tˈyʔ↓ ɲˈiɛn kˌuə↓ ŋˈɔʔ↓k hwˈiɛ↘n vˌəː↗j fˈaː↗t ˈəm tˈiɛ↗ŋ ˈæɲ ʧwˈə↓n sˈaː↗c kˌuə↓ kˈoʊkəɹoʊ.",
+          "phonemes": "mˈo hˈi↘ɲ nˈa↘j kˈe↗t hˈəːʔ↓p ʝˈɔʔ↓ŋ dˈɔʔ↓k tˈiɛ↗ŋ vˈiɛʔ↓t tˈyʔ↓ ɲˈiɛn kuə↓ ŋˈɔʔ↓k hwˈiɛ↘n vəː↗j fˈaː↗t ˈəm tˈiɛ↗ŋ ˈæɲ ʧwˈə↓n sˈaː↗c kuə↓ kˈoʊkəɹoʊ.",
           "tokens": [
             0,
             1,
@@ -12634,8 +12486,6 @@
             0,
             37,
             0,
-            23,
-            0,
             46,
             0,
             59,
@@ -12675,8 +12525,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             59,
             0,
@@ -12762,8 +12610,6 @@
             0,
             37,
             0,
-            23,
-            0,
             46,
             0,
             59,
@@ -12798,7 +12644,7 @@
         },
         {
           "text": "Nhờ bộ mã hóa nhẹ và Conv một d iSTFT,",
-          "phonemes": "ɲˈəː↘ bˈoʔ↓ mˈaːʔ↗ hwˈaː↗ ɲˈɛʔ↓ vˌaː↘ kˈɑːnv mˈoʔ↓t dˈe ˈaɪ ˌɛs tˌiː ˌɛf tˈiː.",
+          "phonemes": "ɲˈəː↘ bˈoʔ↓ mˈaːʔ↗ hwˈaː↗ ɲˈɛʔ↓ vaː↘ kˈɑːnv mˈoʔ↓t dˈe ˈaɪ ˌɛs tˌiː ˌɛf tˈiː.",
           "tokens": [
             0,
             1,
@@ -12868,8 +12714,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -12965,7 +12809,7 @@
         },
         {
           "text": "hệ thống có thể phát âm thanh cuốn chiếu từng câu với độ trễ cực thấp chỉ khoảng hai trăm năm mươi mi li giây mà không cần kết nối mạng internet.",
-          "phonemes": "hˈeʔ↓ θˈo↗ŋ kˈɔ↗ θˈe↓ fˈaː↗t ˈəm θˈæɲ kˈuə↗n ʧˈiɛ↗w tˈy↘ŋ kˈə→w vˌəː↗j dˈoʔ↓ ʈʂˈeʔ↗ kˈyʔ↓c θˈə↗p ʧˈi↓ xwˌaː↓ŋ hˈaːj ʈʂˈam nˈam mˈyəj mˈi lˈi ʝˈəɪ mˌaː↘ xˌoŋ kˈə↘n kˈe↗t nˈo↗j mˈaːʔ↓ŋ ˈɪntɚnˌɛt.",
+          "phonemes": "hˈeʔ↓ θˈo↗ŋ kˈɔ↗ θˈe↓ fˈaː↗t ˈəm θˈæɲ kˈuə↗n ʧˈiɛ↗w tˈy↘ŋ kˈə→w vəː↗j dˈoʔ↓ ʈʂˈeʔ↗ kˈyʔ↓c θˈə↗p ʧˈi↓ xwaː↓ŋ hˈaːj ʈʂˈam nˈam mˈyəj mˈi lˈi ʝˈəɪ maː↘ xoŋ kˈə↘n kˈe↗t nˈo↗j mˈaːʔ↓ŋ ˈɪntɚnˌɛt.",
           "tokens": [
             0,
             1,
@@ -13100,8 +12944,6 @@
             0,
             47,
             0,
-            23,
-            0,
             59,
             0,
             24,
@@ -13177,8 +13019,6 @@
             49,
             0,
             48,
-            0,
-            23,
             0,
             28,
             0,
@@ -13264,8 +13104,6 @@
             0,
             39,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -13275,8 +13113,6 @@
             3,
             0,
             49,
-            0,
-            23,
             0,
             41,
             0,
@@ -14194,7 +14030,7 @@
       "expected_chunks": [
         {
           "text": "Bà sớm đã chẳng còn soi gương nữa, dung mạo bà già nua hơn hẳn những người đồng trang lứa,",
-          "phonemes": "bˈaː↘ ʂˈəː↗m dˌaːʔ↗ ʧˌa↓ŋ kˌɔ↘n ʂˈɔj ɣˈyəŋ nˈyəʔ↗, zˈuŋ mˈaːʔ↓w bˈaː↘ ʝˈaː↘ nˈuə hˈəːn hˈa↓n ɲˌyʔ↗ŋ ŋˈyə↘j dˈo↘ŋ ʈʂˈaːŋ lˈyə↗.",
+          "phonemes": "bˈaː↘ ʂˈəː↗m daːʔ↗ ʧa↓ŋ kɔ↘n ʂˈɔj ɣˈyəŋ nˈyəʔ↗, zˈuŋ mˈaːʔ↓w bˈaː↘ ʝˈaː↘ nˈuə hˈəːn hˈa↓n ɲyʔ↗ŋ ŋˈyə↘j dˈo↘ŋ ʈʂˈaːŋ lˈyə↗.",
           "tokens": [
             0,
             1,
@@ -14227,8 +14063,6 @@
             0,
             31,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -14241,8 +14075,6 @@
             0,
             78,
             0,
-            23,
-            0,
             28,
             0,
             20,
@@ -14252,8 +14084,6 @@
             3,
             0,
             37,
-            0,
-            23,
             0,
             58,
             0,
@@ -14387,8 +14217,6 @@
             0,
             68,
             0,
-            23,
-            0,
             50,
             0,
             21,
@@ -14457,7 +14285,7 @@
         },
         {
           "text": "sắc đẹp khuynh thành năm xưa sớm đã bị mài mòn cạn kiệt trong suốt những năm tháng trốn chạy",
-          "phonemes": "ʂˈa↗c dˈɛʔ↓p xwˈiɲ θˈæ↘ɲ nˈam sˈyə ʂˈəː↗m dˌaːʔ↗ bˌiʔ↓ mˈaː↘j mˈɔ↘n kˈaːʔ↓n kˈiɛʔ↓t ʈʂˈɔŋ ʂˈuə↗t ɲˌyʔ↗ŋ nˈam θˈaː↗ŋ ʈʂˈo↗n ʧˈaʔ↓j.",
+          "phonemes": "ʂˈa↗c dˈɛʔ↓p xwˈiɲ θˈæ↘ɲ nˈam sˈyə ʂˈəː↗m daːʔ↗ biʔ↓ mˈaː↘j mˈɔ↘n kˈaːʔ↓n kˈiɛʔ↓t ʈʂˈɔŋ ʂˈuə↗t ɲyʔ↗ŋ nˈam θˈaː↗ŋ ʈʂˈo↗n ʧˈaʔ↓j.",
           "tokens": [
             0,
             1,
@@ -14548,8 +14376,6 @@
             0,
             31,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -14561,8 +14387,6 @@
             3,
             0,
             29,
-            0,
-            23,
             0,
             35,
             0,
@@ -14657,8 +14481,6 @@
             3,
             0,
             68,
-            0,
-            23,
             0,
             50,
             0,
@@ -15295,7 +15117,7 @@
       "expected_chunks": [
         {
           "text": "Chuông đã rung rồi, đừng rang hạt tiêu nữa và hãy run đôi tay.",
-          "phonemes": "ʧˈuəŋ dˌaːʔ↗ ɹˈuŋ ɹˈo↘j, dˈy↘ŋ ɹˈaːŋ hˈaːʔ↓t tˈiɛw nˈyəʔ↗ vˌaː↘ hˈaʔ↗j ɹˈun dˈoj tˈaj.",
+          "phonemes": "ʧˈuəŋ daːʔ↗ ɹˈuŋ ɹˈo↘j, dˈy↘ŋ ɹˈaːŋ hˈaːʔ↓t tˈiɛw nˈyəʔ↗ vaː↘ hˈaʔ↗j ɹˈun dˈoj tˈaj.",
           "tokens": [
             0,
             1,
@@ -15313,8 +15135,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             28,
             0,
@@ -15418,8 +15238,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -15493,7 +15311,7 @@
       "expected_chunks": [
         {
           "text": "Mình đang chuẩn bị deploy hệ thống landing page sang máy chủ mới.",
-          "phonemes": "mˈi↘ɲ dˌaːŋ ʧwˈə↓n bˌiʔ↓ dᵻplˈɔɪ hˈeʔ↓ θˈo↗ŋ lˈændɪŋ pˈeɪʤ ʂˈaːŋ mˈa↗j ʧˈu↓ mˈəː↗j.",
+          "phonemes": "mˈi↘ɲ daːŋ ʧwˈə↓n biʔ↓ dᵻplˈɔɪ hˈeʔ↓ θˈo↗ŋ lˈændɪŋ pˈeɪʤ ʂˈaːŋ mˈa↗j ʧˈu↓ mˈəː↗j.",
           "tokens": [
             0,
             1,
@@ -15511,8 +15329,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             28,
             0,
@@ -15537,8 +15353,6 @@
             3,
             0,
             29,
-            0,
-            23,
             0,
             35,
             0,
@@ -16353,7 +16167,7 @@
       "expected_chunks": [
         {
           "text": "Thùng bin chứa rác, còn anh ấy may áo mới và nói hi với mọi người trong bang.",
-          "phonemes": "θˈu↘ŋ bˈin ʧˈyə↗ ɹˈaː↗c, kˌɔ↘n ˈæɲ ˈəɪ↗ mˈaj ˈaː↗w mˈəː↗j vˌaː↘ nˈɔ↗j hˈi vˌəː↗j mˌɔʔ↓j ŋˈyə↘j ʈʂˈɔŋ bˈaːŋ.",
+          "phonemes": "θˈu↘ŋ bˈin ʧˈyə↗ ɹˈaː↗c, kɔ↘n ˈæɲ ˈəɪ↗ mˈaj ˈaː↗w mˈəː↗j vaː↘ nˈɔ↗j hˈi vəː↗j mɔʔ↓j ŋˈyə↘j ʈʂˈɔŋ bˈaːŋ.",
           "tokens": [
             0,
             1,
@@ -16409,8 +16223,6 @@
             3,
             0,
             37,
-            0,
-            23,
             0,
             58,
             0,
@@ -16476,8 +16288,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -16508,8 +16318,6 @@
             0,
             47,
             0,
-            23,
-            0,
             59,
             0,
             24,
@@ -16521,8 +16329,6 @@
             3,
             0,
             39,
-            0,
-            23,
             0,
             58,
             0,
@@ -16739,7 +16545,7 @@
       "expected_chunks": [
         {
           "text": "Cảm ơn bạn đã chuyển đồ to lớn đến bàn.",
-          "phonemes": "kˈaː↓m ˈəːn bˈaːʔ↓n dˌaːʔ↗ ʧwˈiɛ↓n dˈo↘ tˈɔ lˈəː↗n dˌe↗n bˈaː↘n.",
+          "phonemes": "kˈaː↓m ˈəːn bˈaːʔ↓n daːʔ↗ ʧwˈiɛ↓n dˈo↘ tˈɔ lˈəː↗n de↗n bˈaː↘n.",
           "tokens": [
             0,
             1,
@@ -16785,8 +16591,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             28,
             0,
@@ -16847,8 +16651,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             32,
             0,
@@ -18098,7 +17900,7 @@
       "expected_chunks": [
         {
           "text": "Thế kỷ ba, Chương bốn, Phần hai và Quốc hội khóa mười ba.",
-          "phonemes": "θˈe↗ kˈi↓ bˈaː, ʧˈyəŋ bˈo↗n, fˈə↘n hˈaːj vˌaː↘ kˈuə↗c hˈoʔ↓j xwˈaː↗ mˈyə↘j bˈaː.",
+          "phonemes": "θˈe↗ kˈi↓ bˈaː, ʧˈyəŋ bˈo↗n, fˈə↘n hˈaːj vaː↘ kˈuə↗c hˈoʔ↓j xwˈaː↗ mˈyə↘j bˈaː.",
           "tokens": [
             0,
             1,
@@ -18186,8 +17988,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -18290,7 +18090,7 @@
       "expected_chunks": [
         {
           "text": "Kiểm tra APIs, GPUs, CPUs, URLs, SDKs, PDFs và OSs trên Vocos, Matcha, onnxruntime, XNNPACK, phonemizer, VITS hai.",
-          "phonemes": "kˈiɛ↓m ʈʂˈaː ˌeɪ pˌiː ˈaɪz, ʤˌiː pˌiː jˈuːz, sˌiː pˌiː jˈuːz, jˌuː ˌɑːɹ ˈɛlz, ˌɛs dˌiː kˈeɪz, pˌiː dˌiː ˈɛfs vˌaː↘ ˌoʊ ˈɛsɪz ʈʂˈen vˈoʊkoʊs, mˈɑːʧə, ˈɑːnɪks ɹˈʌntaɪm, ˌɛksˌɛnˈɛn pˈæk, fˈoʊnəmˌaɪzɚ, vˈɪts hˈaːj.",
+          "phonemes": "kˈiɛ↓m ʈʂˈaː ˌeɪ pˌiː ˈaɪz, ʤˌiː pˌiː jˈuːz, sˌiː pˌiː jˈuːz, jˌuː ˌɑːɹ ˈɛlz, ˌɛs dˌiː kˈeɪz, pˌiː dˌiː ˈɛfs vaː↘ ˌoʊ ˈɛsɪz ʈʂˈen vˈoʊkoʊs, mˈɑːʧə, ˈɑːnɪks ɹˈʌntaɪm, ˌɛksˌɛnˈɛn pˈæk, fˈoʊnəmˌaɪzɚ, vˈɪts hˈaːj.",
           "tokens": [
             0,
             1,
@@ -18514,8 +18314,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -18882,7 +18680,7 @@
       "expected_chunks": [
         {
           "text": "Bạn check API key đi. Nồng độ dopamine, cortisol, serotonin và glucose tăng cao, ảnh hưởng tới cholesterol và mitochondria.",
-          "phonemes": "bˈaːʔ↓n ʧˈɛk ˌeɪ pˌiː ˈaɪ kˈiː dˈi. nˈo↘ŋ dˈoʔ↓ dˈɑːpɐmˌiːn, kˈɔːɹɾɪsˌɑːl, sˌɛɹətˈoʊnɪn vˌaː↘ ɡlˈuːkoʊs tˈaŋ kˈaːw, ˈæ↓ɲ hˈyə↓ŋ tˌəː↗j kəlˈɛstɚɹˌɑːl vˌaː↘ mˌaɪɾəkˈɑːndɹiə.",
+          "phonemes": "bˈaːʔ↓n ʧˈɛk ˌeɪ pˌiː ˈaɪ kˈiː dˈi. nˈo↘ŋ dˈoʔ↓ dˈɑːpɐmˌiːn, kˈɔːɹɾɪsˌɑːl, sˌɛɹətˈoʊnɪn vaː↘ ɡlˈuːkoʊs tˈaŋ kˈaːw, ˈæ↓ɲ hˈyə↓ŋ təː↗j kəlˈɛstɚɹˌɑːl vaː↘ mˌaɪɾəkˈɑːndɹiə.",
           "tokens": [
             0,
             1,
@@ -19065,8 +18863,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -19145,8 +18941,6 @@
             0,
             45,
             0,
-            23,
-            0,
             59,
             0,
             24,
@@ -19186,8 +18980,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -19335,7 +19127,7 @@
       "expected_chunks": [
         {
           "text": "Tôi đang nghĩ, có lẽ nên đi.",
-          "phonemes": "tˈoj dˌaːŋ ŋˈiʔ↗, kˈɔ↗ lˈɛʔ↗ nˌen dˈi.",
+          "phonemes": "tˈoj daːŋ ŋˈiʔ↗, kˈɔ↗ lˈɛʔ↗ nen dˈi.",
           "tokens": [
             0,
             1,
@@ -19351,8 +19143,6 @@
             3,
             0,
             31,
-            0,
-            23,
             0,
             28,
             0,
@@ -19400,8 +19190,6 @@
             0,
             40,
             0,
-            23,
-            0,
             32,
             0,
             40,
@@ -19440,7 +19228,7 @@
       "expected_chunks": [
         {
           "text": "Cô ấy khẽ cười: Cứ từ từ, mọi chuyện rồi sẽ ổn thôi.",
-          "phonemes": "kˈo ˈəɪ↗ xˈɛʔ↗ kˈyə↘j: kˈy↗ tˌy↘ tˌy↘, mˌɔʔ↓j ʧwˈiɛʔ↓n ɹˈo↘j ʂˌɛʔ↗ ˈo↓n θˈoj.",
+          "phonemes": "kˈo ˈəɪ↗ xˈɛʔ↗ kˈyə↘j: kˈy↗ ty↘ ty↘, mɔʔ↓j ʧwˈiɛʔ↓n ɹˈo↘j ʂɛʔ↗ ˈo↓n θˈoj.",
           "tokens": [
             0,
             1,
@@ -19503,8 +19291,6 @@
             0,
             45,
             0,
-            23,
-            0,
             50,
             0,
             18,
@@ -19512,8 +19298,6 @@
             3,
             0,
             45,
-            0,
-            23,
             0,
             50,
             0,
@@ -19524,8 +19308,6 @@
             3,
             0,
             39,
-            0,
-            23,
             0,
             58,
             0,
@@ -19568,8 +19350,6 @@
             3,
             0,
             71,
-            0,
-            23,
             0,
             61,
             0,
@@ -19625,7 +19405,7 @@
       "expected_chunks": [
         {
           "text": "Đế quốc Áo Hung dùng máy X quang, vô lăng và đồng vị carbon mười bốn.",
-          "phonemes": "dˈe↗ kˈuə↗c ˈaː↗w hˈuŋ zˈu↘ŋ mˈa↗j ˈɛks kwˈaːŋ, vˈo lˈaŋ vˌaː↘ dˈo↘ŋ vˈiʔ↓ kˈɑːɹbən mˈyə↘j bˈo↗n.",
+          "phonemes": "dˈe↗ kˈuə↗c ˈaː↗w hˈuŋ zˈu↘ŋ mˈa↗j ˈɛks kwˈaːŋ, vˈo lˈaŋ vaː↘ dˈo↘ŋ vˈiʔ↓ kˈɑːɹbən mˈyə↘j bˈo↗n.",
           "tokens": [
             0,
             1,
@@ -19746,8 +19526,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -19843,7 +19621,7 @@
       "expected_chunks": [
         {
           "text": "Khẩu súng Schönberger của José ở quán Café.",
-          "phonemes": "xˈə↓w ʂˈu↗ŋ skˈɑːn bˈɜːʤɚ kˌuə↓ hoʊsˈeɪ ˈəː↓ kwˈaː↗n kæfˈeɪ.",
+          "phonemes": "xˈə↓w ʂˈu↗ŋ skˈɑːn bˈɜːʤɚ kuə↓ hoʊsˈeɪ ˈəː↓ kwˈaː↗n kæfˈeɪ.",
           "tokens": [
             0,
             1,
@@ -19901,8 +19679,6 @@
             3,
             0,
             37,
-            0,
-            23,
             0,
             46,
             0,
@@ -20658,7 +20434,7 @@
       "expected_chunks": [
         {
           "text": "Chữ tương đồng và I've got it, don't worry.",
-          "phonemes": "ʧˈyʔ↗ tˈyəŋ dˈo↘ŋ vˌaː↘ aɪv ɡˈɑːt ɪt, dˈoʊnt wˈʌɹi.",
+          "phonemes": "ʧˈyʔ↗ tˈyəŋ dˈo↘ŋ vaː↘ aɪv ɡˈɑːt ɪt, dˈoʊnt wˈʌɹi.",
           "tokens": [
             0,
             1,
@@ -20700,8 +20476,6 @@
             3,
             0,
             47,
-            0,
-            23,
             0,
             28,
             0,
@@ -20794,7 +20568,7 @@
       "expected_chunks": [
         {
           "text": "CEO gửi file PDF về DNA qua API và AI cho REST NASA.",
-          "phonemes": "sˌiː ˌiː ˈoʊ ɣˈy↓j fˈaɪl pˌiː dˌiː ˈɛf vˈe↘ dˌiː ˌɛn ˈeɪ kwˈaː ˌeɪ pˌiː ˈaɪ vˌaː↘ ˌeɪ ˈaɪ ʧˌɔ ɹˈɛst nˈæsɐ.",
+          "phonemes": "sˌiː ˌiː ˈoʊ ɣˈy↓j fˈaɪl pˌiː dˌiː ˈɛf vˈe↘ dˌiː ˌɛn ˈeɪ kwˈaː ˌeɪ pˌiː ˈaɪ vaː↘ ˌeɪ ˈaɪ ʧɔ ɹˈɛst nˈæsɐ.",
           "tokens": [
             0,
             1,
@@ -20953,8 +20727,6 @@
             0,
             47,
             0,
-            23,
-            0,
             28,
             0,
             24,
@@ -20980,8 +20752,6 @@
             3,
             0,
             78,
-            0,
-            23,
             0,
             58,
             0,

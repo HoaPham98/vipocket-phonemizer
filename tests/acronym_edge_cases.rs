@@ -229,3 +229,45 @@ fn plural_acronyms_spell_with_english_plural_suffix() {
         );
     }
 }
+
+#[test]
+fn vietnamese_strips_secondary_stress_while_english_keeps_it() {
+    let (dict, vocab) = load_ctx();
+    let vi_cases = [
+        "Giải quyết triệt để lỗi này.",
+        "Sự kiên trì làm nên thành công.",
+        "Bạn hãy để ý chi tiết nhỏ.",
+        "Việc ngủ đủ rất cần thiết để cơ thể phục hồi.",
+        "Giọng của em rất rõ.",
+        "Bọn em đang làm việc.",
+        "Tra cứu từ điển tiếng Việt và đọc sách là thói quen tốt.",
+    ];
+    for sentence in vi_cases {
+        let (ph, warnings, _) = run_one(&dict, &vocab, sentence);
+        assert!(
+            !ph.contains('ˌ'),
+            "Expected zero 'ˌ' in Vietnamese sentence '{sentence}', got '{ph}'"
+        );
+        assert!(
+            warnings.is_empty(),
+            "Unexpected warnings for '{sentence}': {warnings:?}"
+        );
+    }
+
+    let en_cases = [
+        ("Chỉ số IQ cao.", "ˌaɪ kjˈuː"),
+        ("Vị trí QA mới.", "kjˌuː ˈeɪ"),
+        ("Học kubernetes và antigravity.", "kˌuːbɚnˈɛtiːz"),
+    ];
+    for (sentence, expected_with_sec) in en_cases {
+        let (ph, warnings, _) = run_one(&dict, &vocab, sentence);
+        assert!(
+            ph.contains(expected_with_sec),
+            "Expected English/acronym secondary stress '{expected_with_sec}' in '{sentence}', got '{ph}'"
+        );
+        assert!(
+            warnings.is_empty(),
+            "Unexpected warnings for '{sentence}': {warnings:?}"
+        );
+    }
+}

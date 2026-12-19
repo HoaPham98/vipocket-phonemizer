@@ -10,7 +10,7 @@ use crate::dict::{has_vi_diacritic, SeaDictionary};
 use crate::normalize::normalize_text_with_dict;
 use crate::{PhonemizerError, Result, DEFAULT_VOCAB_JSON};
 
-pub const FRONTEND_REVISION: &str = "vipocket-frontend-v2.1.2";
+pub const FRONTEND_REVISION: &str = "vipocket-frontend-v2.1.3";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct VocabConfig {
@@ -301,6 +301,7 @@ pub fn adapt_phonemes(raw: &str, source_word: &str, is_english: bool) -> String 
                 '4' => mapped.push('↓'),
                 '5' => mapped.push_str("ʔ↗"),
                 '6' => mapped.push_str("ʔ↓"),
+                'ˌ' => {}
                 _ => mapped.push(ch),
             }
         }
