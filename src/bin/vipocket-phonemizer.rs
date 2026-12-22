@@ -222,7 +222,9 @@ fn resolve_router(
                 .map_err(|e| format!("Error loading router {}: {e}", cand.display()));
         }
     }
-    Ok(None)
+    MicroRouter::from_embedded()
+        .map(Some)
+        .map_err(|e| format!("Error loading embedded router: {e}"))
 }
 
 fn resolve_dict_path(explicit: Option<PathBuf>) -> std::result::Result<PathBuf, String> {

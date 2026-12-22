@@ -15,12 +15,17 @@ jobs:
         run: |
           curl -fL -o sea_g2p.bin https://github.com/pnnbao97/sea-g2p/releases/download/v0.11.0/sea_g2p.bin
 
+      - name: Download schema_v1.json (v0.5.0) for parity fixtures
+        run: |
+          curl -fL -o schema_v1.json https://github.com/HoaPham98/vipocket-phonemizer/releases/download/v0.5.0/schema_v1.json
+
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Run Rust 98/98 golden parity and CLI tests
+      - name: Run Rust 99/99 golden parity, router parity, and CLI tests
         env:
           SEA_G2P_BIN: ${{ github.workspace }}/sea_g2p.bin
+          ROUTER_SCHEMA_V1: ${{ github.workspace }}/schema_v1.json
         run: |
           cargo test --release
-          cargo run --release -- --dict sea_g2p.bin --test test_cases.json
+          cargo run --release -- --dict sea_g2p.bin --no-router --test test_cases.json

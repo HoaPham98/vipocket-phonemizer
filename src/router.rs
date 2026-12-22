@@ -21,6 +21,8 @@ use crate::{PhonemizerError, Result};
 /// Pinned Phase 1 `router_v1.bin` (`v1.3`, Tier `M`, GO 8/8) file SHA-256 (informational).
 pub const PINNED_ROUTER_V1_SHA256: &str =
     "059b8b2fd79828c3f6024c4eb697688dc211b2370ca5ca8b391fb0d2cc1134ab";
+/// Bundled `VPRT v1` INT8 micro-router weights (`1.39 MB`).
+pub const EMBEDDED_ROUTER_V1_BYTES: &[u8] = include_bytes!("../assets/router_v1.bin");
 /// Frozen `data_pipeline/router/schema_v1.json` SHA-256 verified against `VPRT v1` header.
 pub const SCHEMA_V1_SHA256: &str =
     "0232df3436db03ffda896e6e130163f61921ecaf0f349a43b797d2815bb1aeca";
@@ -833,6 +835,11 @@ fn silu(x: f32) -> f32 {
 }
 
 impl MicroRouter {
+    /// Load and verify the bundled `VPRT v1` router against [`SCHEMA_V1_SHA256`].
+    pub fn from_embedded() -> Result<Self> {
+        Self::from_bytes(EMBEDDED_ROUTER_V1_BYTES.to_vec(), Some(SCHEMA_V1_SHA256))
+    }
+
     /// Load and verify a `VPRT v1` binary from disk against [`SCHEMA_V1_SHA256`].
     pub fn from_file(path: &Path) -> Result<Self> {
         let bytes = fs::read(path)?;

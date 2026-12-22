@@ -18,7 +18,7 @@ pub use phonemizer::{
 };
 pub use router::{
     CandidateType, MicroRouter, RouteLabel, RouteResult, SpanDecision, SpanInfo,
-    PINNED_ROUTER_V1_SHA256, SCHEMA_V1_SHA256,
+    EMBEDDED_ROUTER_V1_BYTES, PINNED_ROUTER_V1_SHA256, SCHEMA_V1_SHA256,
 };
 
 use thiserror::Error;

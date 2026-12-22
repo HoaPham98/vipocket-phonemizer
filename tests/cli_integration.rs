@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::Value;
-use vipocket_phonemizer::{phonemize_chunks, SeaDictionary, VocabConfig};
+use vipocket_phonemizer::{
+    phonemize_chunks_with_router, MicroRouter, SeaDictionary, VocabConfig,
+};
 
 fn locate_sea_g2p_bin() -> PathBuf {
     if let Ok(p) = std::env::var("SEA_G2P_BIN") {
@@ -32,6 +34,7 @@ fn cli_jsonl_batch_round_trip() {
     let dict_path = locate_sea_g2p_bin();
     let dict = SeaDictionary::from_file(&dict_path).expect("load dict");
     let vocab = VocabConfig::default_vipocket_v1().expect("load vocab");
+    let router = MicroRouter::from_embedded().expect("load embedded router");
 
     let inputs = [
         ("c1", "Xin chào thế giới."),
@@ -75,7 +78,8 @@ fn cli_jsonl_batch_round_trip() {
 
     for ((id, text), line) in inputs.iter().zip(lines.iter()) {
         let parsed: Value = serde_json::from_str(line).expect("parse jsonl line");
-        let expected = phonemize_chunks(text, &dict, &vocab).expect("phonemize");
+        let (expected, _) = phonemize_chunks_with_router(text, &dict, &vocab, Some(&router))
+            .expect("phonemize");
         assert_eq!(parsed["id"], *id);
         assert_eq!(parsed["normalized"], expected.normalized);
         assert_eq!(
@@ -93,8 +97,6 @@ fn cli_jsonl_batch_round_trip() {
 fn cli_router_flags_and_low_conf_audit() {
     let bin = env!("CARGO_BIN_EXE_vipocket-phonemizer");
     let dict_path = locate_sea_g2p_bin();
-    let router_path = Path::new("../ViPocket-TTS/outputs/router_v1/router_v1.bin");
-    assert!(router_path.is_file(), "router_v1.bin missing");
 
     // 1. Missing explicit --router exits with code 2
     let bad = Command::new(bin)
@@ -121,7 +123,7 @@ fn cli_router_flags_and_low_conf_audit() {
     let no_r_json: Value = serde_json::from_slice(&no_r.stdout).expect("parse --no-router json");
     assert_eq!(no_r_json["normalized"], "Ngày hai mươi tháng tám, thứ Tư.");
 
-    // 3. --router + --audit-dir + --audit-low-conf
+    // 3. Embedded router (default, no --router needed) + --audit-dir + --audit-low-conf
     let tmp_dir = std::env::temp_dir().join(format!("vipocket_router_audit_{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp_dir);
     fs::create_dir_all(&tmp_dir).expect("create temp dir");
@@ -134,14 +136,12 @@ fn cli_router_flags_and_low_conf_audit() {
     let r_out = Command::new(bin)
         .arg("--dict")
         .arg(&dict_path)
-        .arg("--router")
-        .arg(router_path)
         .arg("--audit-dir")
         .arg(&tmp_dir)
         .arg("--audit-low-conf")
         .arg(&low_conf_path)
         .output()
-        .expect("run router audit");
+        .expect("run embedded router audit");
     assert!(
         r_out.status.success(),
         "router audit failed: {}",
