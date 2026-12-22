@@ -75,6 +75,7 @@ struct CliArgs {
     vocab_path: Option<PathBuf>,
     router_path: Option<PathBuf>,
     no_router: bool,
+    max_chunk_phonemes: Option<usize>,
     text: Option<String>,
     test_path: Option<PathBuf>,
     update_golden: bool,
@@ -87,7 +88,7 @@ struct CliArgs {
 fn print_usage() {
     println!(
         "Usage: vipocket-phonemizer [--dict path/to/sea_g2p.bin] [--vocab path/to/vocab.json] \
-         [--router path/to/router_v1.bin | --no-router] [--text \"...\"] \
+         [--router path/to/router_v1.bin | --no-router] [--max-chunk-phonemes N] [--text \"...\"] \
          [--test test_cases.json [--update-golden]] [--audit-dir dir [--audit-low-conf out.jsonl]] \
          [--dump-router-decisions] [--bench-jsonl file.jsonl]"
     );
@@ -100,6 +101,7 @@ fn parse_args() -> std::result::Result<CliArgs, String> {
         vocab_path: None,
         router_path: None,
         no_router: false,
+        max_chunk_phonemes: None,
         text: None,
         test_path: None,
         update_golden: false,
@@ -131,6 +133,18 @@ fn parse_args() -> std::result::Result<CliArgs, String> {
             }
             "--no-router" => {
                 out.no_router = true;
+            }
+            "--max-chunk-phonemes" => {
+                let val = args
+                    .next()
+                    .ok_or_else(|| "Missing value for --max-chunk-phonemes".to_string())?;
+                let parsed = val
+                    .parse::<usize>()
+                    .map_err(|_| format!("Invalid integer for --max-chunk-phonemes: {val}"))?;
+                if parsed == 0 {
+                    return Err("--max-chunk-phonemes must be > 0".to_string());
+                }
+                out.max_chunk_phonemes = Some(parsed);
             }
             "--text" => {
                 let val = args
@@ -741,7 +755,7 @@ fn main() {
         }
     };
 
-    let vocab = match args.vocab_path {
+    let mut vocab = match args.vocab_path {
         Some(vp) => match fs::read_to_string(&vp).and_then(|s| {
             VocabConfig::from_json_str(&s)
                 .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
@@ -760,6 +774,13 @@ fn main() {
             }
         },
     };
+
+    if let Some(max_p) = args.max_chunk_phonemes {
+        vocab.max_chunk_phonemes = max_p;
+        if vocab.max_chunk_chars < max_p {
+            vocab.max_chunk_chars = max_p;
+        }
+    }
 
     let code = if args.dump_router_decisions {
         run_dump_router_decisions(&dict, router.as_ref())

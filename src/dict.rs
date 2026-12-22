@@ -184,10 +184,18 @@ impl SeaDictionary {
     }
 
     /// Look up `word` in `common` (selecting EN if `prefer_english` or forced) then `single`.
+    ///
+    /// Standalone 1-character ASCII letters (`f, h, l, m, n, r, s, w, x, z`) are NOT forced
+    /// to English when `prefer_english == false`, so Vietnamese text like "chữ M hoa" or
+    /// "hình chữ L" receives Vietnamese letter names matching audio while `word_flags()` and
+    /// `is_true_level_homograph()` remain unchanged for `router_v1.bin` feature parity.
     pub fn lookup(&self, word: &str, prefer_english: bool) -> Result<Option<DictLookupResult>> {
         let key: String = word.to_lowercase().nfc().collect();
         if let Some([v0, v1]) = self.search(&key, true)? {
-            let force_en = !has_vi_diacritic(&key) && has_non_level_vi_tone(v0);
+            let is_single_ascii_letter =
+                key.len() == 1 && key.as_bytes()[0].is_ascii_alphabetic();
+            let force_en =
+                !is_single_ascii_letter && !has_vi_diacritic(&key) && has_non_level_vi_tone(v0);
             let use_en = prefer_english || force_en;
             let raw = if use_en { v1 } else { v0 };
             return Ok(Some(DictLookupResult {
@@ -244,4 +252,48 @@ impl SeaDictionary {
 #[inline]
 fn read_u32_le(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn load_dict() -> SeaDictionary {
+        SeaDictionary::from_file(Path::new("../ViPocket-TTS/frontend/sea_g2p.bin"))
+            .expect("load sea_g2p.bin")
+    }
+
+    #[test]
+    fn single_ascii_letters_keep_vi_reading_without_changing_router_flags() {
+        let dict = load_dict();
+        for ch in ["f", "h", "l", "m", "n", "r", "s", "w", "x", "z"] {
+            let vi = dict
+                .lookup(ch, false)
+                .expect("lookup vi")
+                .expect("entry exists");
+            assert!(!vi.is_english, "expected VI reading for {ch}, got {vi:?}");
+            let en = dict
+                .lookup(ch, true)
+                .expect("lookup en")
+                .expect("entry exists");
+            assert!(en.is_english, "expected EN reading for {ch}, got {en:?}");
+            assert!(
+                !dict.is_true_level_homograph(ch).expect("homograph check"),
+                "is_true_level_homograph must remain false for {ch}"
+            );
+            let flags = dict.word_flags(ch).expect("word_flags");
+            assert!(
+                !flags.in_vi_dict && flags.in_en_dict && !flags.is_common,
+                "word_flags must remain unchanged for {ch}: {flags:?}"
+            );
+        }
+        // Multi-char forced-EN entries remain forced to English
+        for word in ["it", "at", "up", "ac", "ap"] {
+            let res = dict
+                .lookup(word, false)
+                .expect("lookup")
+                .expect("entry exists");
+            assert!(res.is_english, "expected forced EN for {word}, got {res:?}");
+        }
+    }
 }

@@ -11,7 +11,7 @@ use crate::normalize::{normalize_text_with_dict, normalize_text_with_router};
 use crate::router::{MicroRouter, RouteLabel, RouteResult};
 use crate::{PhonemizerError, Result, DEFAULT_VOCAB_JSON};
 
-pub const FRONTEND_REVISION: &str = "vipocket-frontend-v3.0.0";
+pub const FRONTEND_REVISION: &str = "vipocket-frontend-v3.1.0";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct VocabConfig {
@@ -276,6 +276,85 @@ fn plural_acronym_suffix(last_char: char) -> &'static str {
     }
 }
 
+fn has_en_exclusive_marker(phones: &str) -> bool {
+    phones.chars().any(|c| {
+        matches!(
+            c,
+            'ˌ' | 'ɪ' | 'ʊ' | 'ʌ' | 'ɚ' | 'ᵻ' | 'ʃ' | 'ʤ' | 'ð' | 'ɡ' | 'ɾ' | 'ɐ' | 'ɑ'
+        )
+    })
+}
+
+fn is_ipa_vowel_or_len(ch: char) -> bool {
+    matches!(
+        ch,
+        'a' | 'e'
+            | 'i'
+            | 'o'
+            | 'u'
+            | 'y'
+            | 'æ'
+            | 'ɑ'
+            | 'ɔ'
+            | 'ə'
+            | 'ɚ'
+            | 'ɛ'
+            | 'ɜ'
+            | 'ɪ'
+            | 'ʊ'
+            | 'ʌ'
+            | 'ᵻ'
+            | 'ɯ'
+            | 'ɤ'
+            | 'ː'
+    )
+}
+
+fn insert_vi_level_tone(syllable: &str) -> String {
+    if syllable
+        .chars()
+        .any(|c| matches!(c, '→' | '↘' | '↗' | '↓' | 'ʔ'))
+    {
+        return syllable.to_string();
+    }
+    let Some(stress_pos) = syllable.find('ˈ') else {
+        return syllable.to_string();
+    };
+    let after_stress = stress_pos + 'ˈ'.len_utf8();
+    let mut insert_at = after_stress;
+    let mut saw_vowel = false;
+    for (rel_idx, ch) in syllable[after_stress..].char_indices() {
+        if is_ipa_vowel_or_len(ch) {
+            saw_vowel = true;
+            insert_at = after_stress + rel_idx + ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    if !saw_vowel {
+        return syllable.to_string();
+    }
+    let mut out = String::with_capacity(syllable.len() + '→'.len_utf8());
+    out.push_str(&syllable[..insert_at]);
+    out.push('→');
+    out.push_str(&syllable[insert_at..]);
+    out
+}
+
+fn is_vi_level_tone_source(source_word: &str) -> bool {
+    let lower = source_word.to_lowercase();
+    if lower.is_empty() {
+        return false;
+    }
+    if lower.len() == 1 && lower.as_bytes()[0].is_ascii_alphabetic() {
+        return true;
+    }
+    if has_vi_diacritic(&lower) || is_valid_vi_syllable(&lower) {
+        return true;
+    }
+    matches!(lower.as_str(), "axit" | "canxi")
+}
+
 pub fn adapt_phonemes(raw: &str, source_word: &str, is_english: bool) -> String {
     let mut phones = raw
         .replace("<en>", "")
@@ -293,6 +372,8 @@ pub fn adapt_phonemes(raw: &str, source_word: &str, is_english: bool) -> String 
         .replace(['\u{02b2}', '\u{0303}'], "");
 
     if !is_english {
+        let should_mark_level_tone =
+            !has_en_exclusive_marker(&phones) && is_vi_level_tone_source(source_word);
         let mut mapped = String::with_capacity(phones.len());
         for ch in phones.chars() {
             match ch {
@@ -316,6 +397,13 @@ pub fn adapt_phonemes(raw: &str, source_word: &str, is_english: bool) -> String 
             phones = phones.replacen('z', "ʝ", 1);
         } else if RX_VI_S_ONSET.is_match(&lower).unwrap_or(false) {
             phones = phones.replacen('s', "ʂ", 1);
+        }
+        if should_mark_level_tone {
+            phones = phones
+                .split(' ')
+                .map(insert_vi_level_tone)
+                .collect::<Vec<_>>()
+                .join(" ");
         }
     }
     phones
@@ -471,7 +559,10 @@ fn classify_token_lang(token: &str, dictionary: &SeaDictionary) -> Result<LangHi
     if RX_HAS_NON_VI_LATIN.is_match(token).unwrap_or(false) {
         return Ok(LangHint::En);
     }
-    if extra_homograph(&lower).is_some() || dictionary.is_true_level_homograph(token)? {
+    if extra_homograph(&lower).is_some()
+        || dictionary.is_true_level_homograph(token)?
+        || (token.len() == 1 && token.as_bytes()[0].is_ascii_alphabetic())
+    {
         return Ok(LangHint::Ambig);
     }
     if let Some(single) = dictionary.lookup(token, false)? {
@@ -715,7 +806,7 @@ fn strip_latin_diacritics(word: &str) -> String {
 }
 
 fn vi_syllable_to_ipa(syllable: &str) -> Option<String> {
-    let mut tone = "";
+    let mut tone = "→";
     let mut base_nfd = String::with_capacity(syllable.len());
     for ch in syllable.to_lowercase().nfd() {
         match ch {
@@ -1403,5 +1494,66 @@ mod router_integration_tests {
         assert!(norm.contains("sáu mươi l"), "NOT_UNIT_VI expanded unit unexpectedly: {norm}");
         assert!(!norm.contains("lít"), "NOT_UNIT_VI must not expand to lít: {norm}");
         assert!(norm.contains("IV"), "ROMAN_EN should stay literal Roman numeral: {norm}");
+    }
+
+    #[test]
+    fn explicit_vi_level_tone_and_foreign_guard() {
+        let (dict, router) = load_dict_and_router();
+        let vocab = VocabConfig::default_vipocket_v1().expect("load vocab");
+
+        // Collision words in Vietnamese get explicit level-tone → after vowel nucleus
+        for (text, expected_sub) in [
+            ("Em đi học.", "ˈɛ→m"),
+            ("Đầu bạc răng long rồi.", "lˈɔ→ŋ"),
+            ("Gạo nấu men rất thơm.", "mˈɛ→n"),
+            ("Tôi làm xong việc.", "sˈɔ→ŋ"),
+            ("Ba bà bá.", "bˈaː→"),
+            ("Câu này hay.", "kˈə→w"),
+        ] {
+            let (out, _) = phonemize_chunks_with_router(text, &dict, &vocab, Some(&router))
+                .expect("phonemize vi");
+            let ph = out.chunks.iter().map(|c| c.phonemes.as_str()).collect::<Vec<_>>().join(" ");
+            assert!(
+                ph.contains(expected_sub),
+                "expected {expected_sub:?} in {ph:?} for {text:?}"
+            );
+        }
+
+        // Fallback vi_syllable_to_ipa defaults to →
+        assert_eq!(vi_syllable_to_ipa("ba").as_deref(), Some("bˈaː→"));
+        assert_eq!(vi_syllable_to_ipa("em").as_deref(), Some("ˈɛ→m"));
+        assert_eq!(vi_syllable_to_ipa("cà").as_deref(), Some("kˈaː↘"));
+
+        // Multi-syllable Vietnamese loanwords receive → per unmarked syllable
+        for (text, expected_sub) in [
+            ("anpơ", "ˈaː→n pˈəː→"),
+            ("canxi", "kˈaː→n sˈi→"),
+        ] {
+            let (out, _) = phonemize_chunks_with_router(text, &dict, &vocab, None)
+                .expect("phonemize loanword");
+            let ph = out.chunks.iter().map(|c| c.phonemes.as_str()).collect::<Vec<_>>().join(" ");
+            assert!(
+                ph.contains(expected_sub),
+                "expected {expected_sub:?} in {ph:?} for {text:?}"
+            );
+        }
+
+        // Untagged foreign entries in sea_g2p.bin single must NOT receive →
+        for word in ["adrenalin", "abaxis", "blaut"] {
+            let found = dict.lookup(word, false).expect("lookup").expect("exists");
+            let ph = adapt_phonemes(&found.raw, word, found.is_english);
+            assert!(
+                !ph.contains('→'),
+                "untagged foreign word {word:?} unexpectedly got →: {ph:?}"
+            );
+        }
+
+        // English words and spelled acronyms remain →-free
+        for text in ["LLM", "A long time ago.", "Two men arrived."] {
+            let (out, _) = phonemize_chunks_with_router(text, &dict, &vocab, Some(&router))
+                .expect("phonemize en");
+            let ph = out.chunks.iter().map(|c| c.phonemes.as_str()).collect::<Vec<_>>().join(" ");
+            assert!(!ph.contains('→'), "English text {text:?} got →: {ph:?}");
+        }
     }
 }

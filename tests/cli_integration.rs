@@ -195,3 +195,54 @@ fn cli_audit_dir_clean_passes_and_missing_fails() {
 
     let _ = fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn cli_max_chunk_phonemes_override_keeps_single_chunk() {
+    let bin = env!("CARGO_BIN_EXE_vipocket-phonemizer");
+    let dict_path = locate_sea_g2p_bin();
+
+    // Long Vietnamese sentence (~255 phonemes under v3.1.0) with internal comma
+    let long_text = "Trong buổi họp sáng nay, chúng tôi đã thảo luận rất kỹ về kế hoạch triển khai hệ thống mới trên toàn bộ các chi nhánh phía Bắc, đồng thời xem xét lại tiến độ kiểm thử chất lượng để đảm bảo mọi tính năng hoạt động ổn định trước ngày phát hành chính thức.";
+
+    // Default (240 limit) splits into >= 2 chunks
+    let def_out = Command::new(bin)
+        .arg("--dict")
+        .arg(&dict_path)
+        .arg("--text")
+        .arg(long_text)
+        .output()
+        .expect("run default max chunk");
+    assert!(def_out.status.success());
+    let def_json: Value = serde_json::from_slice(&def_out.stdout).expect("parse default json");
+    let def_chunks = def_json["chunks"].as_array().expect("chunks array");
+    assert!(
+        def_chunks.len() >= 2,
+        "expected default 240 limit to split long sentence, got {} chunk(s)",
+        def_chunks.len()
+    );
+
+    // Override (512 limit) keeps 1 chunk preserving internal commas
+    let ov_out = Command::new(bin)
+        .arg("--dict")
+        .arg(&dict_path)
+        .arg("--max-chunk-phonemes")
+        .arg("512")
+        .arg("--text")
+        .arg(long_text)
+        .output()
+        .expect("run override max chunk");
+    assert!(ov_out.status.success());
+    let ov_json: Value = serde_json::from_slice(&ov_out.stdout).expect("parse override json");
+    let ov_chunks = ov_json["chunks"].as_array().expect("chunks array");
+    assert_eq!(
+        ov_chunks.len(),
+        1,
+        "expected --max-chunk-phonemes 512 to emit 1 chunk, got {}",
+        ov_chunks.len()
+    );
+    let ph = ov_chunks[0]["phonemes"].as_str().expect("phonemes string");
+    assert!(
+        ph.contains(','),
+        "expected internal comma preserved in single chunk: {ph}"
+    );
+}
