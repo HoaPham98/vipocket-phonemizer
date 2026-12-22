@@ -90,6 +90,71 @@ fn cli_jsonl_batch_round_trip() {
 }
 
 #[test]
+fn cli_router_flags_and_low_conf_audit() {
+    let bin = env!("CARGO_BIN_EXE_vipocket-phonemizer");
+    let dict_path = locate_sea_g2p_bin();
+    let router_path = Path::new("../ViPocket-TTS/outputs/router_v1/router_v1.bin");
+    assert!(router_path.is_file(), "router_v1.bin missing");
+
+    // 1. Missing explicit --router exits with code 2
+    let bad = Command::new(bin)
+        .arg("--dict")
+        .arg(&dict_path)
+        .arg("--router")
+        .arg("nonexistent_router.bin")
+        .arg("--text")
+        .arg("Xin chào.")
+        .output()
+        .expect("run missing router");
+    assert_eq!(bad.status.code(), Some(2));
+
+    // 2. --no-router forces rule-based fallback
+    let no_r = Command::new(bin)
+        .arg("--dict")
+        .arg(&dict_path)
+        .arg("--no-router")
+        .arg("--text")
+        .arg("Ngày 20/8, thứ Tư.")
+        .output()
+        .expect("run --no-router");
+    assert!(no_r.status.success());
+    let no_r_json: Value = serde_json::from_slice(&no_r.stdout).expect("parse --no-router json");
+    assert_eq!(no_r_json["normalized"], "Ngày hai mươi tháng tám, thứ Tư.");
+
+    // 3. --router + --audit-dir + --audit-low-conf
+    let tmp_dir = std::env::temp_dir().join(format!("vipocket_router_audit_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir).expect("create temp dir");
+    fs::write(
+        tmp_dir.join("sample.md"),
+        "Bác sĩ bảo mẫu mã này khá bền.\nTỷ số 3-2 và mô hình YAML chạy 24 kHz.\n",
+    )
+    .expect("write sample md");
+    let low_conf_path = tmp_dir.join("low_conf.jsonl");
+    let r_out = Command::new(bin)
+        .arg("--dict")
+        .arg(&dict_path)
+        .arg("--router")
+        .arg(router_path)
+        .arg("--audit-dir")
+        .arg(&tmp_dir)
+        .arg("--audit-low-conf")
+        .arg(&low_conf_path)
+        .output()
+        .expect("run router audit");
+    assert!(
+        r_out.status.success(),
+        "router audit failed: {}",
+        String::from_utf8_lossy(&r_out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&r_out.stdout);
+    assert!(stdout.contains("router=on"));
+    assert!(stdout.contains("fast_path_paras=1"));
+    assert!(low_conf_path.is_file());
+    let _ = fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
 fn cli_audit_dir_clean_passes_and_missing_fails() {
     let bin = env!("CARGO_BIN_EXE_vipocket-phonemizer");
     let dict_path = locate_sea_g2p_bin();

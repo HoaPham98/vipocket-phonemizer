@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::LazyLock;
 
 use fancy_regex::Regex;
@@ -7,10 +7,11 @@ use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::dict::{has_vi_diacritic, SeaDictionary};
-use crate::normalize::normalize_text_with_dict;
+use crate::normalize::{normalize_text_with_dict, normalize_text_with_router};
+use crate::router::{MicroRouter, RouteLabel, RouteResult};
 use crate::{PhonemizerError, Result, DEFAULT_VOCAB_JSON};
 
-pub const FRONTEND_REVISION: &str = "vipocket-frontend-v2.1.3";
+pub const FRONTEND_REVISION: &str = "vipocket-frontend-v3.0.0";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct VocabConfig {
@@ -947,18 +948,64 @@ fn expand_hyphenated_tokens(raw_tokens: Vec<&str>, dictionary: &SeaDictionary) -
     Ok(out)
 }
 
-/// Normalize, phonemize, and chunk bilingual text into VITS token sequences.
+/// Normalize, phonemize, and chunk bilingual text into VITS token sequences (rule-based fallback).
 pub fn phonemize_chunks(
     text: &str,
     dictionary: &SeaDictionary,
     vocab: &VocabConfig,
 ) -> Result<PhonemizeOutput> {
     let normalized = normalize_text_with_dict(text, dictionary)?;
+    phonemize_from_normalized(&normalized, dictionary, vocab, None)
+}
+
+/// Normalize, phonemize, and chunk bilingual text guided by an optional `VPRT v1` [`MicroRouter`].
+///
+/// Always keeps `pronunciation_override()` precedence ahead of ML routing,
+/// bypasses neural compute on zero-candidate fast-path sentences, and falls back
+/// to rule-based [`phonemize_chunks`] when `router` is `None`.
+pub fn phonemize_chunks_with_router(
+    text: &str,
+    dictionary: &SeaDictionary,
+    vocab: &VocabConfig,
+    router: Option<&MicroRouter>,
+) -> Result<(PhonemizeOutput, Option<RouteResult>)> {
+    let (normalized, route) = normalize_text_with_router(text, dictionary, router)?;
+    let out = phonemize_from_normalized(&normalized, dictionary, vocab, route.as_ref())?;
+    Ok((out, route))
+}
+
+fn phonemize_from_normalized(
+    normalized: &str,
+    dictionary: &SeaDictionary,
+    vocab: &VocabConfig,
+    route: Option<&RouteResult>,
+) -> Result<PhonemizeOutput> {
     let mut warnings: Vec<String> = Vec::new();
     let mut chunks: Vec<FrontendChunk> = Vec::new();
 
+    // Build occurrence-ordered Head A decision queues and NOT_UNIT_VI trailing letters
+    let mut head_a_queues: HashMap<String, VecDeque<RouteLabel>> = HashMap::new();
+    let mut not_unit_letters: HashMap<String, usize> = HashMap::new();
+    if let Some(rr) = route {
+        if !rr.is_fast_path() {
+            for dec in &rr.decisions {
+                if dec.head == 'A' && dec.label != RouteLabel::RomanVi {
+                    head_a_queues
+                        .entry(dec.text.to_lowercase())
+                        .or_default()
+                        .push_back(dec.label);
+                } else if dec.label == RouteLabel::NotUnitVi {
+                    if let Some((_num, unit)) = crate::router::split_num_unit_span(&dec.text) {
+                        *not_unit_letters.entry(unit.to_lowercase()).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+    }
+    let has_router_head_a = !head_a_queues.is_empty() || !not_unit_letters.is_empty();
+
     let initial_tokens: Vec<&str> = RX_RAW_TOKEN
-        .find_iter(&normalized)
+        .find_iter(normalized)
         .filter_map(|m| m.ok().map(|mat| mat.as_str()))
         .collect();
     let raw_tokens = expand_hyphenated_tokens(initial_tokens, dictionary)?;
@@ -1042,8 +1089,95 @@ pub fn phonemize_chunks(
             let is_plural_acronym =
                 override_val.is_none() && RX_PLURAL_ACRONYM.is_match(token).unwrap_or(false);
 
+            // Pop Head A router decision matching this token's lowercase surface (if any)
+            let routed_label = if has_router_head_a {
+                head_a_queues
+                    .get_mut(&lower)
+                    .and_then(|q| q.pop_front())
+            } else {
+                None
+            };
+            let is_not_unit_letter = if has_router_head_a && token.chars().count() == 1 {
+                if let Some(cnt) = not_unit_letters.get_mut(&lower) {
+                    if *cnt > 0 {
+                        *cnt -= 1;
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
+
             if let Some(ov) = override_val {
                 phone_str = adapt_phonemes(ov, token, true);
+            } else if is_not_unit_letter {
+                phone_str = spell_letters(token).unwrap_or_else(|| "ˈaː".to_string());
+            } else if let Some(rl) = routed_label {
+                match rl {
+                    RouteLabel::SpellEn => {
+                        if is_plural_acronym {
+                            let stem = &token[..token.len() - 1];
+                            let stem_lower = stem.to_lowercase();
+                            let base_phones = if let Some(stem_ov) = pronunciation_override(&stem_lower) {
+                                adapt_phonemes(stem_ov, stem, true)
+                            } else {
+                                spell_letters(stem).unwrap_or_default()
+                            };
+                            let last_ch = stem.chars().last().unwrap_or('A');
+                            phone_str = format!("{base_phones}{}", plural_acronym_suffix(last_ch));
+                        } else {
+                            phone_str = spell_letters(token).unwrap_or_default();
+                        }
+                    }
+                    RouteLabel::Vi => {
+                        if let Some(found) = dictionary.lookup(token, false)? {
+                            phone_str = adapt_phonemes(&found.raw, token, found.is_english);
+                        } else if let Some(compound) = compound_reading(token, dictionary)? {
+                            phone_str = compound;
+                        } else if let Some(oov_fallback) = resolve_non_ascii_oov(token, dictionary)? {
+                            phone_str = oov_fallback;
+                        } else {
+                            warnings.push(format!("Spelled OOV token: {token}"));
+                            phone_str = spell_letters(token)
+                                .or_else(|| spell_letters(&strip_latin_diacritics(token)))
+                                .unwrap_or_default();
+                            if phone_str.is_empty() {
+                                warnings.push(format!("Skipped unpronounceable token: {token}"));
+                                continue;
+                            }
+                        }
+                    }
+                    RouteLabel::En | RouteLabel::RomanEn => {
+                        if lower == "a" {
+                            phone_str = "ɐ".to_string();
+                        } else if let Some(eh) = extra_homograph(&lower) {
+                            phone_str = adapt_phonemes(eh, token, true);
+                        } else if let Some(found) = dictionary.lookup(token, true)? {
+                            phone_str = adapt_phonemes(&found.raw, token, found.is_english);
+                        } else if let Some(compound) = compound_reading(token, dictionary)? {
+                            phone_str = compound;
+                        } else if let Some(oov_fallback) = resolve_non_ascii_oov(token, dictionary)? {
+                            phone_str = oov_fallback;
+                        } else {
+                            warnings.push(format!("Spelled OOV token: {token}"));
+                            phone_str = spell_letters(token)
+                                .or_else(|| spell_letters(&strip_latin_diacritics(token)))
+                                .unwrap_or_default();
+                            if phone_str.is_empty() {
+                                warnings.push(format!("Skipped unpronounceable token: {token}"));
+                                continue;
+                            }
+                        }
+                    }
+                    _ => {
+                        // Fallback for unexpected label
+                        phone_str = spell_letters(token).unwrap_or_default();
+                    }
+                }
             } else if is_plural_acronym {
                 let stem = &token[..token.len() - 1];
                 let stem_lower = stem.to_lowercase();
@@ -1156,8 +1290,104 @@ pub fn phonemize_chunks(
     flush(rem, &mut words, &mut phones, &mut chunks)?;
 
     Ok(PhonemizeOutput {
-        normalized,
+        normalized: normalized.to_string(),
         chunks,
         warnings,
     })
+}
+
+#[cfg(test)]
+mod router_integration_tests {
+    use super::*;
+    use crate::router::CandidateType;
+    use std::path::Path;
+
+    fn load_dict_and_router() -> (SeaDictionary, MicroRouter) {
+        let dict = SeaDictionary::from_file(Path::new("../ViPocket-TTS/frontend/sea_g2p.bin"))
+            .expect("load sea_g2p.bin");
+        let router = MicroRouter::from_file(Path::new("../ViPocket-TTS/outputs/router_v1/router_v1.bin"))
+            .expect("load router_v1.bin");
+        (dict, router)
+    }
+
+    #[test]
+    fn override_precedence_and_fast_path_bypass() {
+        let (dict, router) = load_dict_and_router();
+        let vocab = VocabConfig::default_vipocket_v1().expect("load vocab");
+
+        // Fast-path: pure diacritic Vietnamese invokes zero decisions
+        let (fp_out, fp_route) =
+            phonemize_chunks_with_router("Bác sĩ bảo mẫu mã này khá bền.", &dict, &vocab, Some(&router))
+                .expect("fast path");
+        assert!(fp_route.unwrap().is_fast_path());
+        assert!(!fp_out.chunks.is_empty());
+
+        // Override precedence: ONNX, YAML, Vocos, ViPocket keep exact override IPA
+        let (ov_out, _) = phonemize_chunks_with_router(
+            "Dùng ONNX, YAML, Vocos và ViPocket trên máy tính.",
+            &dict,
+            &vocab,
+            Some(&router),
+        )
+        .expect("override test");
+        let ph = ov_out
+            .chunks
+            .iter()
+            .map(|c| c.phonemes.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(ph.contains("ˈɑːnɪks"), "ONNX override missing in {ph}");
+        assert!(ph.contains("jˈæməl"), "YAML override missing in {ph}");
+        assert!(ph.contains("vˈoʊkoʊs"), "Vocos override missing in {ph}");
+        assert!(ph.contains("vˌiːpˈɑːkɪt"), "ViPocket override missing in {ph}");
+    }
+
+    #[test]
+    fn plural_acronyms_roman_en_and_not_unit_vi() {
+        let (dict, router) = load_dict_and_router();
+        let vocab = VocabConfig::default_vipocket_v1().expect("load vocab");
+
+        let (pl_out, _) = phonemize_chunks_with_router(
+            "Hệ thống hỗ trợ nhiều APIs và PDFs mới.",
+            &dict,
+            &vocab,
+            Some(&router),
+        )
+        .expect("plural acronyms");
+        let pl_ph = pl_out.chunks.iter().map(|c| c.phonemes.as_str()).collect::<Vec<_>>().join(" ");
+        assert!(pl_ph.contains("z") && pl_ph.contains("s"), "plural acronym suffix missing: {pl_ph}");
+
+        // Synthetic RouteResult check for ROMAN_EN and NOT_UNIT_VI
+        let fake_route = RouteResult {
+            text: "Chapter IV và bài 60 l.".to_string(),
+            num_candidates: 2,
+            decisions: vec![
+                crate::router::SpanDecision {
+                    text: "IV".to_string(),
+                    start: 8,
+                    end: 10,
+                    cand_type: CandidateType::RomanCand,
+                    cand_index: 0,
+                    head: 'A',
+                    label: RouteLabel::RomanEn,
+                    confidence: 0.99,
+                },
+                crate::router::SpanDecision {
+                    text: "60 l".to_string(),
+                    start: 19,
+                    end: 23,
+                    cand_type: CandidateType::NumUnit,
+                    cand_index: 1,
+                    head: 'B',
+                    label: RouteLabel::NotUnitVi,
+                    confidence: 0.99,
+                },
+            ],
+        };
+        let norm = crate::normalize::normalize_with_route_result(&fake_route.text, &dict, &fake_route)
+            .expect("norm");
+        assert!(norm.contains("sáu mươi l"), "NOT_UNIT_VI expanded unit unexpectedly: {norm}");
+        assert!(!norm.contains("lít"), "NOT_UNIT_VI must not expand to lít: {norm}");
+        assert!(norm.contains("IV"), "ROMAN_EN should stay literal Roman numeral: {norm}");
+    }
 }

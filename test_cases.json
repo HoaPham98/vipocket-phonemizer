@@ -1,6 +1,6 @@
 {
-  "frontend_revision": "vipocket-frontend-v2.1.3",
-  "normalizer_revision": "vipocket-normalizer-v2.1",
+  "frontend_revision": "vipocket-frontend-v3.0.0",
+  "normalizer_revision": "vipocket-normalizer-v3.0",
   "vocab_version": "vipocket-v1",
   "cases": [
     {

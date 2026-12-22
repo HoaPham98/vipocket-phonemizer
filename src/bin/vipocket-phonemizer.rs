@@ -8,8 +8,8 @@ use std::process;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vipocket_phonemizer::{
-    phonemize_chunks, FrontendChunk, SeaDictionary, VocabConfig, FRONTEND_REVISION,
-    NORMALIZER_REVISION,
+    phonemize_chunks_with_router, FrontendChunk, MicroRouter, SeaDictionary, SpanDecision,
+    VocabConfig, FRONTEND_REVISION, NORMALIZER_REVISION,
 };
 
 #[derive(Debug, Deserialize)]
@@ -24,6 +24,23 @@ struct BatchOutputLine<'a> {
     normalized: &'a str,
     chunks: &'a [FrontendChunk],
     warnings: &'a [String],
+}
+
+#[derive(Debug, Serialize)]
+struct RouterDecisionLine<'a> {
+    id: Value,
+    num_candidates: usize,
+    decisions: &'a [SpanDecision],
+}
+
+#[derive(Debug, Serialize)]
+struct LowConfEntry<'a> {
+    file: &'a str,
+    text: &'a str,
+    surface: &'a str,
+    cand_type: &'a str,
+    label: &'a str,
+    confidence: f32,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -56,16 +73,23 @@ struct GoldenTestFile {
 struct CliArgs {
     dict_path: Option<PathBuf>,
     vocab_path: Option<PathBuf>,
+    router_path: Option<PathBuf>,
+    no_router: bool,
     text: Option<String>,
     test_path: Option<PathBuf>,
     update_golden: bool,
     audit_dir: Option<PathBuf>,
+    audit_low_conf: Option<PathBuf>,
+    dump_router_decisions: bool,
+    bench_jsonl: Option<PathBuf>,
 }
 
 fn print_usage() {
     println!(
         "Usage: vipocket-phonemizer [--dict path/to/sea_g2p.bin] [--vocab path/to/vocab.json] \
-         [--text \"...\"] [--test test_cases.json [--update-golden]] [--audit-dir dir]"
+         [--router path/to/router_v1.bin | --no-router] [--text \"...\"] \
+         [--test test_cases.json [--update-golden]] [--audit-dir dir [--audit-low-conf out.jsonl]] \
+         [--dump-router-decisions] [--bench-jsonl file.jsonl]"
     );
 }
 
@@ -74,10 +98,15 @@ fn parse_args() -> std::result::Result<CliArgs, String> {
     let mut out = CliArgs {
         dict_path: None,
         vocab_path: None,
+        router_path: None,
+        no_router: false,
         text: None,
         test_path: None,
         update_golden: false,
         audit_dir: None,
+        audit_low_conf: None,
+        dump_router_decisions: false,
+        bench_jsonl: None,
     };
 
     while let Some(arg) = args.next() {
@@ -93,6 +122,15 @@ fn parse_args() -> std::result::Result<CliArgs, String> {
                     .next()
                     .ok_or_else(|| "Missing value for --vocab".to_string())?;
                 out.vocab_path = Some(PathBuf::from(val));
+            }
+            "--router" => {
+                let val = args
+                    .next()
+                    .ok_or_else(|| "Missing value for --router".to_string())?;
+                out.router_path = Some(PathBuf::from(val));
+            }
+            "--no-router" => {
+                out.no_router = true;
             }
             "--text" => {
                 let val = args
@@ -115,6 +153,21 @@ fn parse_args() -> std::result::Result<CliArgs, String> {
                     .ok_or_else(|| "Missing value for --audit-dir".to_string())?;
                 out.audit_dir = Some(PathBuf::from(val));
             }
+            "--audit-low-conf" => {
+                let val = args
+                    .next()
+                    .ok_or_else(|| "Missing value for --audit-low-conf".to_string())?;
+                out.audit_low_conf = Some(PathBuf::from(val));
+            }
+            "--dump-router-decisions" => {
+                out.dump_router_decisions = true;
+            }
+            "--bench-jsonl" => {
+                let val = args
+                    .next()
+                    .ok_or_else(|| "Missing value for --bench-jsonl".to_string())?;
+                out.bench_jsonl = Some(PathBuf::from(val));
+            }
             "--help" | "-h" => {
                 print_usage();
                 process::exit(0);
@@ -124,6 +177,52 @@ fn parse_args() -> std::result::Result<CliArgs, String> {
     }
 
     Ok(out)
+}
+
+fn resolve_router(
+    explicit: Option<PathBuf>,
+    no_router: bool,
+    dict_path: &Path,
+) -> std::result::Result<Option<MicroRouter>, String> {
+    if no_router {
+        return Ok(None);
+    }
+    if let Some(p) = explicit {
+        if !p.is_file() {
+            return Err(format!("Router binary not found: {}", p.display()));
+        }
+        return MicroRouter::from_file(&p)
+            .map(Some)
+            .map_err(|e| format!("Error loading router {}: {e}", p.display()));
+    }
+    if let Ok(env_p) = env::var("ROUTER_BIN") {
+        let p = PathBuf::from(&env_p);
+        if !p.is_file() {
+            return Err(format!("ROUTER_BIN not found: {}", p.display()));
+        }
+        return MicroRouter::from_file(&p)
+            .map(Some)
+            .map_err(|e| format!("Error loading router {}: {e}", p.display()));
+    }
+    let mut candidates = Vec::new();
+    if let Some(dir) = dict_path.parent() {
+        candidates.push(dir.join("router_v1.bin"));
+    }
+    if let Ok(exe) = env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("router_v1.bin"));
+        }
+    }
+    candidates.push(PathBuf::from("router_v1.bin"));
+    candidates.push(PathBuf::from("outputs/router_v1/router_v1.bin"));
+    for cand in candidates {
+        if cand.is_file() {
+            return MicroRouter::from_file(&cand)
+                .map(Some)
+                .map_err(|e| format!("Error loading router {}: {e}", cand.display()));
+        }
+    }
+    Ok(None)
 }
 
 fn resolve_dict_path(explicit: Option<PathBuf>) -> std::result::Result<PathBuf, String> {
@@ -170,6 +269,7 @@ fn run_test_suite(
     test_path: &Path,
     dict: &SeaDictionary,
     vocab: &VocabConfig,
+    router: Option<&MicroRouter>,
     update_golden: bool,
 ) -> std::result::Result<i32, String> {
     let raw = fs::read_to_string(test_path)
@@ -181,7 +281,7 @@ fn run_test_suite(
     let mut failed = 0usize;
 
     for tc in &mut suite.cases {
-        let out = phonemize_chunks(&tc.text, dict, vocab)
+        let (out, _rr) = phonemize_chunks_with_router(&tc.text, dict, vocab, router)
             .map_err(|e| format!("[{}] phonemize_chunks failed: {e}", tc.id))?;
         let all_phonemes = out
             .chunks
@@ -324,6 +424,8 @@ fn run_audit_dir(
     dir: &Path,
     dict: &SeaDictionary,
     vocab: &VocabConfig,
+    router: Option<&MicroRouter>,
+    low_conf_path: Option<&Path>,
 ) -> std::result::Result<i32, String> {
     if !dir.is_dir() {
         return Err(format!("Audit directory not found: {}", dir.display()));
@@ -332,24 +434,65 @@ fn run_audit_dir(
     collect_audit_files(dir, &mut files)
         .map_err(|e| format!("Failed to scan {}: {e}", dir.display()))?;
 
+    let mut low_conf_writer = match low_conf_path {
+        Some(p) => {
+            if let Some(parent) = p.parent() {
+                if !parent.as_os_str().is_empty() {
+                    let _ = fs::create_dir_all(parent);
+                }
+            }
+            let f = fs::File::create(p)
+                .map_err(|e| format!("Failed to create low-conf log {}: {e}", p.display()))?;
+            Some(io::BufWriter::new(f))
+        }
+        None => None,
+    };
+
     let mut total_paras = 0usize;
     let mut total_chars = 0usize;
     let mut total_chunks = 0usize;
     let mut skipped_tokens = 0usize;
     let mut punct_only_chunks = 0usize;
     let mut errors = 0usize;
+    let mut low_conf_count = 0usize;
+    let mut fast_path_paras = 0usize;
     let mut warning_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut skipped_samples: Vec<String> = Vec::new();
     let mut punct_samples: Vec<String> = Vec::new();
 
     for file in &files {
+        let file_disp = file.display().to_string();
         let raw = fs::read_to_string(file)
             .map_err(|e| format!("Failed to read {}: {e}", file.display()))?;
         total_chars += raw.chars().count();
         for para in raw.lines().map(str::trim).filter(|s| !s.is_empty()) {
             total_paras += 1;
-            match phonemize_chunks(para, dict, vocab) {
-                Ok(out) => {
+            match phonemize_chunks_with_router(para, dict, vocab, router) {
+                Ok((out, rr_opt)) => {
+                    if let Some(rr) = rr_opt {
+                        if rr.is_fast_path() {
+                            fast_path_paras += 1;
+                        }
+                        for dec in &rr.decisions {
+                            if dec.confidence < 0.75 {
+                                low_conf_count += 1;
+                                if let Some(w) = low_conf_writer.as_mut() {
+                                    let entry = LowConfEntry {
+                                        file: &file_disp,
+                                        text: para,
+                                        surface: &dec.text,
+                                        cand_type: dec.cand_type.as_str(),
+                                        label: dec.label.as_str(),
+                                        confidence: dec.confidence,
+                                    };
+                                    serde_json::to_writer(&mut *w, &entry)
+                                        .map_err(|e| format!("Failed writing low-conf JSONL: {e}"))?;
+                                    w.write_all(b"\n")
+                                        .map_err(|e| format!("Failed writing low-conf newline: {e}"))?;
+                                }
+                            }
+                        }
+                    }
                     total_chunks += out.chunks.len();
                     for w in &out.warnings {
                         *warning_counts.entry(w.clone()).or_insert(0) += 1;
@@ -381,9 +524,13 @@ fn run_audit_dir(
             }
         }
     }
+    if let Some(mut w) = low_conf_writer {
+        w.flush().map_err(|e| format!("Failed flushing low-conf log: {e}"))?;
+    }
 
     println!(
-        "Audit ({FRONTEND_REVISION}) {}: files={}, paragraphs={}, chars={}, chunks={}",
+        "Audit ({FRONTEND_REVISION}, router={}) {}: files={}, paragraphs={}, chars={}, chunks={}",
+        if router.is_some() { "on" } else { "off" },
         dir.display(),
         files.len(),
         total_paras,
@@ -391,7 +538,7 @@ fn run_audit_dir(
         total_chunks
     );
     println!(
-        "Gate metrics: skipped_tokens={skipped_tokens}, punct_only_chunks={punct_only_chunks}, errors={errors}, distinct_warnings={}",
+        "Gate metrics: skipped_tokens={skipped_tokens}, punct_only_chunks={punct_only_chunks}, errors={errors}, distinct_warnings={}, fast_path_paras={fast_path_paras}, low_conf_lt_0_75={low_conf_count}",
         warning_counts.len()
     );
 
@@ -417,7 +564,11 @@ fn run_audit_dir(
     })
 }
 
-fn run_batch_jsonl(dict: &SeaDictionary, vocab: &VocabConfig) -> std::result::Result<i32, String> {
+fn run_batch_jsonl(
+    dict: &SeaDictionary,
+    vocab: &VocabConfig,
+    router: Option<&MicroRouter>,
+) -> std::result::Result<i32, String> {
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut out_lock = io::BufWriter::new(stdout.lock());
@@ -430,7 +581,7 @@ fn run_batch_jsonl(dict: &SeaDictionary, vocab: &VocabConfig) -> std::result::Re
         }
         let req: BatchInputLine = serde_json::from_str(trimmed)
             .map_err(|e| format!("Invalid JSON on line {}: {e}", line_no + 1))?;
-        let res = phonemize_chunks(&req.text, dict, vocab)
+        let (res, _rr) = phonemize_chunks_with_router(&req.text, dict, vocab, router)
             .map_err(|e| format!("Phonemize error on line {}: {e}", line_no + 1))?;
         let payload = BatchOutputLine {
             id: req.id,
@@ -447,6 +598,111 @@ fn run_batch_jsonl(dict: &SeaDictionary, vocab: &VocabConfig) -> std::result::Re
     out_lock
         .flush()
         .map_err(|e| format!("Failed flushing stdout: {e}"))?;
+    Ok(0)
+}
+
+fn run_dump_router_decisions(
+    dict: &SeaDictionary,
+    router: Option<&MicroRouter>,
+) -> std::result::Result<i32, String> {
+    let r = router.ok_or_else(|| "Router must be loaded for --dump-router-decisions".to_string())?;
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    let mut out_lock = io::BufWriter::new(stdout.lock());
+
+    for (line_no, line_res) in stdin.lock().lines().enumerate() {
+        let line = line_res.map_err(|e| format!("Failed reading stdin: {e}"))?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let req: BatchInputLine = serde_json::from_str(trimmed)
+            .map_err(|e| format!("Invalid JSON on line {}: {e}", line_no + 1))?;
+        let rr = r.route_sentence(&req.text, Some(dict));
+        let payload = RouterDecisionLine {
+            id: req.id,
+            num_candidates: rr.num_candidates,
+            decisions: &rr.decisions,
+        };
+        serde_json::to_writer(&mut out_lock, &payload)
+            .map_err(|e| format!("Failed writing decision JSONL: {e}"))?;
+        out_lock
+            .write_all(b"\n")
+            .map_err(|e| format!("Failed writing newline: {e}"))?;
+    }
+    out_lock
+        .flush()
+        .map_err(|e| format!("Failed flushing stdout: {e}"))?;
+    Ok(0)
+}
+
+fn read_vm_hwm_kb() -> Option<u64> {
+    let s = fs::read_to_string("/proc/self/status").ok()?;
+    for line in s.lines() {
+        if let Some(rest) = line.strip_prefix("VmHWM:") {
+            return rest.split_whitespace().next()?.parse::<u64>().ok();
+        }
+    }
+    None
+}
+
+fn run_bench_jsonl(
+    bench_path: &Path,
+    dict: &SeaDictionary,
+    vocab: &VocabConfig,
+    router: Option<&MicroRouter>,
+) -> std::result::Result<i32, String> {
+    let raw = fs::read_to_string(bench_path)
+        .map_err(|e| format!("Failed reading {}: {e}", bench_path.display()))?;
+    let texts: Vec<String> = raw
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| {
+            let req: BatchInputLine = serde_json::from_str(l)
+                .map_err(|e| format!("Invalid JSON in bench file: {e}"))?;
+            Ok(req.text)
+        })
+        .collect::<std::result::Result<Vec<_>, String>>()?;
+    if texts.is_empty() {
+        return Err("Bench file is empty".to_string());
+    }
+
+    // Warmup
+    for t in texts.iter().take(10) {
+        let _ = phonemize_chunks_with_router(t, dict, vocab, router);
+    }
+
+    let mut lat_us: Vec<f64> = Vec::with_capacity(texts.len());
+    let mut fast_path = 0usize;
+    let total_start = std::time::Instant::now();
+    for t in &texts {
+        let t0 = std::time::Instant::now();
+        let (_out, rr) = phonemize_chunks_with_router(t, dict, vocab, router)
+            .map_err(|e| format!("Bench phonemize error: {e}"))?;
+        lat_us.push(t0.elapsed().as_secs_f64() * 1e6);
+        if rr.as_ref().is_some_and(|r| r.is_fast_path()) {
+            fast_path += 1;
+        }
+    }
+    let total_ms = total_start.elapsed().as_secs_f64() * 1e3;
+    lat_us.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let n = lat_us.len();
+    let mean_ms = (lat_us.iter().sum::<f64>() / n as f64) / 1000.0;
+    let p50_ms = lat_us[n / 2] / 1000.0;
+    let p95_ms = lat_us[(n * 95) / 100] / 1000.0;
+    let rss_mb = read_vm_hwm_kb().map(|kb| (kb as f64) / 1024.0);
+
+    let out = serde_json::json!({
+        "router_enabled": router.is_some(),
+        "sentences": n,
+        "fast_path_sentences": fast_path,
+        "total_ms": (total_ms * 100.0).round() / 100.0,
+        "mean_ms": (mean_ms * 1000.0).round() / 1000.0,
+        "p50_ms": (p50_ms * 1000.0).round() / 1000.0,
+        "p95_ms": (p95_ms * 1000.0).round() / 1000.0,
+        "vm_hwm_mb": rss_mb.map(|v| (v * 100.0).round() / 100.0),
+    });
+    println!("{}", serde_json::to_string_pretty(&out).unwrap());
     Ok(0)
 }
 
@@ -475,6 +731,14 @@ fn main() {
         }
     };
 
+    let router = match resolve_router(args.router_path, args.no_router, &dict_path) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            process::exit(2);
+        }
+    };
+
     let vocab = match args.vocab_path {
         Some(vp) => match fs::read_to_string(&vp).and_then(|s| {
             VocabConfig::from_json_str(&s)
@@ -495,13 +759,23 @@ fn main() {
         },
     };
 
-    let code = if let Some(test_path) = &args.test_path {
-        run_test_suite(test_path, &dict, &vocab, args.update_golden)
+    let code = if args.dump_router_decisions {
+        run_dump_router_decisions(&dict, router.as_ref())
+    } else if let Some(bench_path) = &args.bench_jsonl {
+        run_bench_jsonl(bench_path, &dict, &vocab, router.as_ref())
+    } else if let Some(test_path) = &args.test_path {
+        run_test_suite(test_path, &dict, &vocab, router.as_ref(), args.update_golden)
     } else if let Some(audit_dir) = &args.audit_dir {
-        run_audit_dir(audit_dir, &dict, &vocab)
+        run_audit_dir(
+            audit_dir,
+            &dict,
+            &vocab,
+            router.as_ref(),
+            args.audit_low_conf.as_deref(),
+        )
     } else if let Some(text) = &args.text {
-        match phonemize_chunks(text, &dict, &vocab) {
-            Ok(out) => match serde_json::to_string_pretty(&out) {
+        match phonemize_chunks_with_router(text, &dict, &vocab, router.as_ref()) {
+            Ok((out, _rr)) => match serde_json::to_string_pretty(&out) {
                 Ok(json) => {
                     println!("{json}");
                     Ok(0)
@@ -511,7 +785,7 @@ fn main() {
             Err(e) => Err(format!("Phonemize error: {e}")),
         }
     } else {
-        run_batch_jsonl(&dict, &vocab)
+        run_batch_jsonl(&dict, &vocab, router.as_ref())
     };
 
     match code {

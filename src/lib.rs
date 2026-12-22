@@ -6,12 +6,19 @@
 pub mod dict;
 pub mod normalize;
 pub mod phonemizer;
+pub mod router;
 
-pub use dict::{DictLookupResult, SeaDictionary};
-pub use normalize::{english_integer, vietnamese_integer, NORMALIZER_REVISION};
+pub use dict::{DictLookupResult, SeaDictionary, WordFlags};
+pub use normalize::{
+    english_integer, normalize_text_with_router, vietnamese_integer, NORMALIZER_REVISION,
+};
 pub use phonemizer::{
-    adapt_phonemes, compound_reading, encode_phonemes_to_tokens, phonemize_chunks, FrontendChunk,
-    PhonemizeOutput, VocabConfig, FRONTEND_REVISION,
+    adapt_phonemes, compound_reading, encode_phonemes_to_tokens, phonemize_chunks,
+    phonemize_chunks_with_router, FrontendChunk, PhonemizeOutput, VocabConfig, FRONTEND_REVISION,
+};
+pub use router::{
+    CandidateType, MicroRouter, RouteLabel, RouteResult, SpanDecision, SpanInfo,
+    PINNED_ROUTER_V1_SHA256, SCHEMA_V1_SHA256,
 };
 
 use thiserror::Error;
@@ -29,6 +36,9 @@ pub enum PhonemizerError {
 
     #[error("{0}")]
     InvalidDictionary(String),
+
+    #[error("{0}")]
+    InvalidRouter(String),
 
     #[error("{0}")]
     InvalidInput(String),

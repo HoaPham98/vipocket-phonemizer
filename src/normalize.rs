@@ -5,9 +5,10 @@ use fancy_regex::{Captures, Regex};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::dict::SeaDictionary;
+use crate::router::{MicroRouter, RouteLabel, RouteResult};
 use crate::{PhonemizerError, Result};
 
-pub const NORMALIZER_REVISION: &str = "vipocket-normalizer-v2.1";
+pub const NORMALIZER_REVISION: &str = "vipocket-normalizer-v3.0";
 
 const MAX_TEXT_CHARACTERS: usize = 10_000;
 const DIGITS: [&str; 10] = [
@@ -881,6 +882,437 @@ pub fn normalize_text_with_dict(text: &str, dictionary: &SeaDictionary) -> Resul
     normalize_text_inner(text, Some(dictionary))
 }
 
+/// Normalize text guided by an optional `VPRT v1` [`MicroRouter`].
+///
+/// When `router` is `None`, falls back identically to [`normalize_text_with_dict`].
+/// When the input has zero candidate spans (`is_fast_path()`), zero neural compute runs.
+pub fn normalize_text_with_router(
+    text: &str,
+    dictionary: &SeaDictionary,
+    router: Option<&MicroRouter>,
+) -> Result<(String, Option<RouteResult>)> {
+    let Some(r) = router else {
+        return Ok((normalize_text_with_dict(text, dictionary)?, None));
+    };
+    if text.trim().is_empty() {
+        return Ok((".".to_string(), None));
+    }
+    if text.encode_utf16().count() > MAX_TEXT_CHARACTERS {
+        return Err(PhonemizerError::InvalidInput(format!(
+            "Input exceeds {MAX_TEXT_CHARACTERS} characters."
+        )));
+    }
+    let nfc: String = text.nfc().collect();
+    let stripped = RX_SOUND_TAG.replace_all(&nfc, " ").trim().to_string();
+    if stripped.is_empty() {
+        return Ok((".".to_string(), None));
+    }
+    let route = r.route_sentence(&stripped, Some(dictionary));
+    if route.is_fast_path() {
+        let out = normalize_text_inner(&stripped, Some(dictionary))?;
+        return Ok((out, Some(route)));
+    }
+    let out = normalize_with_route_result(&stripped, dictionary, &route)?;
+    Ok((out, Some(route)))
+}
+
+fn expand_unit_vi(num: &str, unit: &str) -> String {
+    let n = vietnamese_number(num);
+    let label = match unit {
+        "đ" => "đồng",
+        "%" => "phần trăm",
+        "TB" => "tê ra bai",
+        "GB" | "gb" => "ghi ga bai",
+        "MB" | "mb" => "mê ga bai",
+        "KB" | "kb" => "ki lô bai",
+        "PB" => "pê ta bai",
+        "tb" => "tê ra bai",
+        "GHz" => "ghi ga héc",
+        "MHz" => "mê ga héc",
+        "kHz" => "ki lô héc",
+        "Hz" => "héc",
+        "Mbps" => "mê ga bít trên giây",
+        "Gbps" => "ghi ga bít trên giây",
+        "kbps" => "ki lô bít trên giây",
+        "ms" => "mi li giây",
+        "ns" => "na nô giây",
+        "us" | "μs" => "mi crô giây",
+        "km/h" => "ki lô mét trên giờ",
+        "m/s" => "mét trên giây",
+        "km²" => "ki lô mét vuông",
+        "m²" => "mét vuông",
+        "cm²" => "xen ti mét vuông",
+        "km" => "ki lô mét",
+        "cm" => "xen ti mét",
+        "mm" => "mi li mét",
+        "nm" => "na nô mét",
+        "kg" => "ki lô gam",
+        "mg" => "mi li gam",
+        "ml" | "mL" => "mi li lít",
+        "dB" => "đề xi ben",
+        "kW" => "ki lô oát",
+        "MW" => "mê ga oát",
+        "mA" => "mi li am pe",
+        "mV" => "mi li vôn",
+        "°C" => "độ xê",
+        "°F" => "độ ép",
+        "px" => "píc xeo",
+        "fps" => "khung hình trên giây",
+        "m" => "mét",
+        "g" => "gam",
+        "l" | "L" => "lít",
+        "s" => "giây",
+        "h" => "giờ",
+        "V" => "vôn",
+        "W" => "oát",
+        "A" => "am pe",
+        other => other,
+    };
+    format!("{n} {label}")
+}
+
+fn expand_unit_en(num: &str, unit: &str) -> String {
+    let n = english_number(num);
+    let label = match unit {
+        "đ" => "dong",
+        "%" => "percent",
+        "TB" | "tb" => "terabytes",
+        "GB" | "gb" => "gigabytes",
+        "MB" | "mb" => "megabytes",
+        "KB" | "kb" => "kilobytes",
+        "PB" => "petabytes",
+        "GHz" => "gigahertz",
+        "MHz" => "megahertz",
+        "kHz" => "kilohertz",
+        "Hz" => "hertz",
+        "Mbps" => "megabits per second",
+        "Gbps" => "gigabits per second",
+        "kbps" => "kilobits per second",
+        "ms" => "milliseconds",
+        "ns" => "nanoseconds",
+        "us" | "μs" => "microseconds",
+        "km/h" => "kilometers per hour",
+        "m/s" => "meters per second",
+        "km²" => "square kilometers",
+        "m²" => "square meters",
+        "cm²" => "square centimeters",
+        "km" => "kilometers",
+        "cm" => "centimeters",
+        "mm" => "millimeters",
+        "nm" => "nanometers",
+        "kg" => "kilograms",
+        "mg" => "milligrams",
+        "ml" | "mL" => "milliliters",
+        "dB" => "decibels",
+        "kW" => "kilowatts",
+        "MW" => "megawatts",
+        "mA" => "milliamps",
+        "mV" => "millivolts",
+        "°C" => "degrees Celsius",
+        "°F" => "degrees Fahrenheit",
+        "px" => "pixels",
+        "fps" => "frames per second",
+        "m" => "meters",
+        "g" => "grams",
+        "l" | "L" => "liters",
+        "s" => "seconds",
+        "h" => "hours",
+        "V" => "volts",
+        "W" => "watts",
+        "A" => "amps",
+        other => other,
+    };
+    format!("{n} {label}")
+}
+
+fn expand_currency_span(surf: &str, english: bool) -> Option<String> {
+    let mut chars = surf.chars();
+    let sym = chars.next()?;
+    if !matches!(sym, '$' | '€' | '£' | '¥' | '₫') {
+        return None;
+    }
+    let num = chars.as_str().trim();
+    let (n, unit) = if english {
+        let u = match sym {
+            '$' => "dollars",
+            '€' => "euros",
+            '£' => "pounds",
+            '¥' => "yen",
+            '₫' => "dong",
+            _ => "",
+        };
+        (english_number(num), u)
+    } else {
+        let u = match sym {
+            '$' => "đô la",
+            '€' => "ơ rô",
+            '£' => "bảng anh",
+            '¥' => "yên",
+            '₫' => "đồng",
+            _ => "",
+        };
+        (vietnamese_number(num), u)
+    };
+    Some(format!("{n} {unit}"))
+}
+
+fn prev_word_lower(text: &str, byte_pos: usize) -> Option<String> {
+    let before = text[..byte_pos].trim_end();
+    before
+        .split(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | ':' | '(' | '"' | '“'))
+        .next_back()
+        .map(|s| s.to_lowercase())
+}
+
+fn expand_routed_head_b(
+    text: &str,
+    start: usize,
+    surf: &str,
+    label: RouteLabel,
+) -> Option<String> {
+    match label {
+        RouteLabel::RomanVi => {
+            roman_to_int_up_to_30(surf).map(|v| vietnamese_integer(&v.to_string()))
+        }
+        RouteLabel::DateVi => {
+            let (d, m) = surf.split_once('/')?;
+            let prev = prev_word_lower(text, start);
+            let has_ctx = matches!(
+                prev.as_deref(),
+                Some("ngày") | Some("mùng") | Some("hôm")
+            );
+            let body = format!(
+                "{} tháng {}",
+                vietnamese_integer(d.trim()),
+                vietnamese_integer(m.trim())
+            );
+            if has_ctx {
+                Some(body)
+            } else {
+                Some(format!("ngày {body}"))
+            }
+        }
+        RouteLabel::FractionVi => {
+            let (a, b) = surf.split_once('/')?;
+            Some(format!(
+                "{} phần {}",
+                vietnamese_integer(a.trim()),
+                vietnamese_integer(b.trim())
+            ))
+        }
+        RouteLabel::ScoreVi => {
+            if let Some((a, b)) = surf.split_once('/') {
+                Some(format!(
+                    "{} trên {}",
+                    vietnamese_integer(a.trim()),
+                    vietnamese_integer(b.trim())
+                ))
+            } else if let Some((a, b)) = surf.split_once(['-', '–']) {
+                Some(format!(
+                    "{} {}",
+                    vietnamese_integer(a.trim()),
+                    vietnamese_integer(b.trim())
+                ))
+            } else {
+                None
+            }
+        }
+        RouteLabel::RangeVi => {
+            let (a, b) = surf.split_once(['-', '–'])?;
+            Some(format!(
+                "{} đến {}",
+                vietnamese_integer(a.trim()),
+                vietnamese_integer(b.trim())
+            ))
+        }
+        RouteLabel::DecimalVi => Some(vietnamese_number(surf)),
+        RouteLabel::ThousandVi => {
+            let cleaned: String = surf.chars().filter(|&c| c != '.' && c != ',').collect();
+            Some(vietnamese_integer(&cleaned))
+        }
+        RouteLabel::VersionVi => {
+            let parts: Vec<String> = surf
+                .split(['.', ','])
+                .map(|p| vietnamese_integer(p.trim()))
+                .collect();
+            Some(parts.join(" chấm "))
+        }
+        RouteLabel::VersionEn => {
+            let parts: Vec<String> = surf
+                .split(['.', ','])
+                .map(|p| english_integer(p.trim()))
+                .collect();
+            Some(parts.join(" point "))
+        }
+        RouteLabel::NumVi => {
+            if let Some((a, b)) = surf.split_once(['-', '–']) {
+                Some(format!(
+                    "{} đến {}",
+                    vietnamese_integer(a.trim()),
+                    vietnamese_integer(b.trim())
+                ))
+            } else {
+                Some(vietnamese_number(surf))
+            }
+        }
+        RouteLabel::NumEn => {
+            if let Some((a, b)) = surf.split_once('/') {
+                Some(format!(
+                    "{} over {}",
+                    english_integer(a.trim()),
+                    english_integer(b.trim())
+                ))
+            } else if let Some((a, b)) = surf.split_once(['-', '–']) {
+                Some(format!(
+                    "{} to {}",
+                    english_integer(a.trim()),
+                    english_integer(b.trim())
+                ))
+            } else {
+                Some(english_number(surf))
+            }
+        }
+        RouteLabel::UnitVi => {
+            if let Some(c) = expand_currency_span(surf, false) {
+                return Some(c);
+            }
+            let (num, unit) = crate::router::split_num_unit_span(surf)?;
+            Some(expand_unit_vi(&num, &unit))
+        }
+        RouteLabel::UnitEn => {
+            if let Some(c) = expand_currency_span(surf, true) {
+                return Some(c);
+            }
+            let (num, unit) = crate::router::split_num_unit_span(surf)?;
+            Some(expand_unit_en(&num, &unit))
+        }
+        RouteLabel::NotUnitVi => {
+            if let Some((num, unit)) = crate::router::split_num_unit_span(surf) {
+                Some(format!("{} {unit}", vietnamese_number(&num)))
+            } else {
+                Some(vietnamese_number(surf))
+            }
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn normalize_with_route_result(
+    stripped_nfc: &str,
+    dictionary: &SeaDictionary,
+    route: &RouteResult,
+) -> Result<String> {
+    // Collect deterministic ranges that normalize.rs owns natively (ISO dates, 24h times,
+    // masked-year dates) so Head B router expansions do not split them apart.
+    let mut protected_ranges: Vec<(usize, usize)> = Vec::new();
+    for rx_p in [&*RX_DATE_ISO, &*RX_DATE_DM_MASKED_Y, &*RX_TIME_24H] {
+        for m_res in rx_p.find_iter(stripped_nfc) {
+            if let Ok(m) = m_res {
+                protected_ranges.push((m.start(), m.end()));
+            }
+        }
+    }
+
+    let mut spoken = String::with_capacity(stripped_nfc.len() + 64);
+    let mut cursor = 0usize;
+    for dec in &route.decisions {
+        if dec.start < cursor || dec.end > stripped_nfc.len() {
+            continue;
+        }
+        // Skip Head B spans inside ISO dates, masked-year dates, or 24h times
+        if dec.head == 'B'
+            && protected_ranges
+                .iter()
+                .any(|&(ps, pe)| dec.start >= ps && dec.end <= pe)
+        {
+            continue;
+        }
+        // Skip plain/unit numbers preceded by unary minus (e.g. "-18°C") so negative sign expands properly
+        if dec.head == 'B' {
+            let before = &stripped_nfc[..dec.start];
+            if before.ends_with('-') || before.ends_with('−') {
+                let prev2 = before[..before.len() - before.chars().next_back().unwrap().len_utf8()]
+                    .chars()
+                    .next_back();
+                if prev2.is_none_or(|c| c.is_whitespace() || matches!(c, '(' | '[' | ':' | ',' | '"'))
+                {
+                    continue;
+                }
+            }
+            // Skip plain numbers directly followed by deterministic unit suffixes not in KNOWN_UNITS
+            // (e.g. "120k", "30 USD", "750.000 VND", "20 ha")
+            let after = &stripped_nfc[dec.end..];
+            if matches!(dec.cand_type, crate::router::CandidateType::PlainNum | crate::router::CandidateType::DotNum) {
+                let after_trim = after.trim_start();
+                let is_det_suffix = after.starts_with('k')
+                    && after
+                        .chars()
+                        .nth(1)
+                        .is_none_or(|c| !c.is_alphanumeric())
+                    || after_trim.starts_with("USD")
+                    || after_trim.starts_with("usd")
+                    || after_trim.starts_with("VND")
+                    || after_trim.starts_with("vnd")
+                    || after_trim.starts_with("VNĐ")
+                    || after_trim.starts_with("vnđ");
+                if is_det_suffix {
+                    continue;
+                }
+            }
+        }
+        let replacement = if dec.head == 'B' || dec.label == RouteLabel::RomanVi {
+            expand_routed_head_b(stripped_nfc, dec.start, &dec.text, dec.label)
+        } else {
+            None
+        };
+        if let Some(rep) = replacement {
+            spoken.push_str(&stripped_nfc[cursor..dec.start]);
+            if let Some(prev_ch) = spoken.chars().next_back() {
+                if prev_ch.is_alphanumeric() {
+                    spoken.push(' ');
+                }
+            }
+            spoken.push_str(&rep);
+            if let Some(next_ch) = stripped_nfc[dec.end..].chars().next() {
+                if next_ch.is_alphanumeric() {
+                    spoken.push(' ');
+                }
+            }
+            cursor = dec.end;
+        }
+    }
+    spoken.push_str(&stripped_nfc[cursor..]);
+
+    // Finish remaining deterministic normalization (C++/C#, 3-part dates, times,
+    // quotes, ellipsis, symbols, whitespace) without re-running RX_VI_ROMAN_CONTEXT.
+    spoken = RX_CPP.replace_all(&spoken, "C plus plus").into_owned();
+    spoken = RX_CSHARP.replace_all(&spoken, "C sharp").into_owned();
+    spoken = RX_FSHARP.replace_all(&spoken, "F sharp").into_owned();
+
+    let sentence_has_vi_diacritics = has_vi_diacritic_letter(&spoken);
+    let mut merged = String::with_capacity(spoken.len());
+    for seg in split_speech_segments(&spoken) {
+        if is_english_clause(&seg, sentence_has_vi_diacritics, Some(dictionary)) {
+            merged.push_str(&normalize_english_clause(seg.text));
+        } else {
+            merged.push_str(&normalize_vietnamese_clause(seg.text));
+        }
+    }
+    spoken = merged;
+
+    spoken = spoken.replace("...", "…").replace('–', " ");
+    spoken = RX_SYMBOLS_SPACE.replace_all(&spoken, " ").into_owned();
+    spoken = RX_OUTER_SINGLE_QUOTE.replace_all(&spoken, "").into_owned();
+    spoken = RX_WS.replace_all(&spoken, " ").into_owned();
+    spoken = RX_SPACE_PUNCT.replace_all(&spoken, "$1").trim().to_string();
+
+    if spoken.is_empty() {
+        Ok(".".to_string())
+    } else {
+        Ok(spoken)
+    }
+}
+
 fn normalize_text_inner(text: &str, dictionary: Option<&SeaDictionary>) -> Result<String> {
     if text.trim().is_empty() {
         return Ok(".".to_string());
@@ -977,5 +1409,28 @@ mod tests {
             normalize_text("Chữ 'tương đồng' · và \"I've got it\" -_-.").unwrap(),
             "Chữ tương đồng và \"I've got it\"."
         );
+    }
+
+    #[test]
+    fn routed_head_b_all_13_labels_and_roman_vi() {
+        use super::{expand_routed_head_b, RouteLabel};
+        let s_le = "lễ 10/10";
+        let s_ngay = "ngày 10/10";
+        assert_eq!(expand_routed_head_b(s_le, s_le.find("10/10").unwrap(), "10/10", RouteLabel::DateVi).unwrap(), "ngày mười tháng mười");
+        assert_eq!(expand_routed_head_b(s_ngay, s_ngay.find("10/10").unwrap(), "10/10", RouteLabel::DateVi).unwrap(), "mười tháng mười");
+        assert_eq!(expand_routed_head_b("chiếm 3/4", 0, "3/4", RouteLabel::FractionVi).unwrap(), "ba phần bốn");
+        assert_eq!(expand_routed_head_b("điểm 9/10", 0, "9/10", RouteLabel::ScoreVi).unwrap(), "chín trên mười");
+        assert_eq!(expand_routed_head_b("tỷ số 3-2", 0, "3-2", RouteLabel::ScoreVi).unwrap(), "ba hai");
+        assert_eq!(expand_routed_head_b("từ 3-5 ngày", 0, "3-5", RouteLabel::RangeVi).unwrap(), "ba đến năm");
+        assert_eq!(expand_routed_head_b("dài 3,5 mét", 0, "3,5", RouteLabel::DecimalVi).unwrap(), "ba phẩy năm");
+        assert_eq!(expand_routed_head_b("giá 1.000", 0, "1.000", RouteLabel::ThousandVi).unwrap(), "một nghìn");
+        assert_eq!(expand_routed_head_b("bản 2.1.3", 0, "2.1.3", RouteLabel::VersionVi).unwrap(), "hai chấm một chấm ba");
+        assert_eq!(expand_routed_head_b("version 2.1", 0, "2.1", RouteLabel::VersionEn).unwrap(), "two point one");
+        assert_eq!(expand_routed_head_b("năm 1984", 0, "1984", RouteLabel::NumVi).unwrap(), "một nghìn chín trăm tám mươi bốn");
+        assert_eq!(expand_routed_head_b("in 2024", 0, "2024", RouteLabel::NumEn).unwrap(), "two thousand twenty four");
+        assert_eq!(expand_routed_head_b("24 kHz", 0, "24 kHz", RouteLabel::UnitVi).unwrap(), "hai mươi bốn ki lô héc");
+        assert_eq!(expand_routed_head_b("24 kHz", 0, "24 kHz", RouteLabel::UnitEn).unwrap(), "twenty four kilohertz");
+        assert_eq!(expand_routed_head_b("bài 60 l", 0, "60 l", RouteLabel::NotUnitVi).unwrap(), "sáu mươi l");
+        assert_eq!(expand_routed_head_b("chương IV", 0, "IV", RouteLabel::RomanVi).unwrap(), "bốn");
     }
 }

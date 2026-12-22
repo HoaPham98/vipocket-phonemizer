@@ -14,6 +14,16 @@ pub struct DictLookupResult {
     pub is_common: bool,
 }
 
+/// Lexical flags computed from `SEAP v2` matching `data_pipeline/router/sea_dict.py::word_flags`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WordFlags {
+    pub in_vi_dict: bool,
+    pub in_en_dict: bool,
+    pub is_common: bool,
+    pub is_homograph: bool,
+    pub is_oov: bool,
+}
+
 /// Reader for the `SEAP v2` binary dictionary (`sea_g2p.bin`).
 #[derive(Debug, Clone)]
 pub struct SeaDictionary {
@@ -194,6 +204,40 @@ impl SeaDictionary {
             }));
         }
         Ok(None)
+    }
+
+    /// Compute lexical flags for a surface token using `SEAP v2`, mirroring Python `sea_dict.py::word_flags`.
+    pub fn word_flags(&self, word: &str) -> Result<WordFlags> {
+        let key: String = word.to_lowercase().nfc().collect();
+        let is_extra = crate::phonemizer::is_extra_homograph(&key);
+        if let Some([v0, _]) = self.search(&key, true)? {
+            let force_en = !has_vi_diacritic(&key) && has_non_level_vi_tone(v0);
+            let is_true_homograph = !force_en;
+            return Ok(WordFlags {
+                in_vi_dict: !force_en,
+                in_en_dict: true,
+                is_common: is_true_homograph,
+                is_homograph: is_true_homograph || is_extra,
+                is_oov: false,
+            });
+        }
+        if let Some([v0, _]) = self.search(&key, false)? {
+            let is_en = v0.starts_with("<en>");
+            return Ok(WordFlags {
+                in_vi_dict: !is_en,
+                in_en_dict: is_en,
+                is_common: false,
+                is_homograph: is_extra,
+                is_oov: false,
+            });
+        }
+        Ok(WordFlags {
+            in_vi_dict: false,
+            in_en_dict: false,
+            is_common: false,
+            is_homograph: is_extra,
+            is_oov: true,
+        })
     }
 }
 
