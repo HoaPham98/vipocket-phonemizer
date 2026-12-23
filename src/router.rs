@@ -1487,6 +1487,285 @@ pub fn masked_argmax_probs(logits: &[f32], mask: &[u8]) -> (usize, f32) {
     (best_i, best_p)
 }
 
+// ---------------------------------------------------------------------------
+// Transport-agnostic Active Learning telemetry API (v1 JSONL, std-only)
+// ---------------------------------------------------------------------------
+
+/// Schema version for [`RouterTelemetryRecord`].
+pub const ROUTER_TELEMETRY_SCHEMA_VERSION: u32 = 1;
+/// Maximum UTF-8 character length retained for `text` and `norm` fields.
+pub const ROUTER_TELEMETRY_MAX_CHARS: usize = 800;
+
+/// Neutral kind marker distinguishing passive routed traces from explicit user flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RouterTelemetryKind {
+    #[serde(rename = "trace")]
+    Trace,
+    #[serde(rename = "flag")]
+    Flag,
+}
+
+impl RouterTelemetryKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Trace => "trace",
+            Self::Flag => "flag",
+        }
+    }
+}
+
+/// Compact per-candidate decision entry inside a [`RouterTelemetryRecord`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RouterTelemetryDecision {
+    /// Raw candidate surface span.
+    pub t: String,
+    /// Candidate type (`HOMOGRAPH`, `ACRONYM_CAPS`, ...).
+    pub c: String,
+    /// Predicted routing label (`VI`, `EN`, `SPELL_EN`, ...).
+    pub l: String,
+    /// Masked softmax confidence in `[0, 1]`.
+    pub p: f32,
+}
+
+/// Canonical `v:1` transport-agnostic telemetry record emitted by `vipocket-phonemizer`.
+///
+/// Hosts own buffering, deduplication, timestamping (`ts`), and backend transport.
+/// Producer records intentionally omit absolute file paths and book titles.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RouterTelemetryRecord {
+    pub v: u32,
+    pub kind: RouterTelemetryKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ts: Option<String>,
+    pub router_sha: String,
+    pub frontend_rev: String,
+    pub text: String,
+    pub norm: String,
+    pub min_conf: f32,
+    pub rule_disagree: bool,
+    pub has_oov: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phonemes: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub truncated: Option<bool>,
+    pub decisions: Vec<RouterTelemetryDecision>,
+}
+
+impl RouterTelemetryRecord {
+    /// Serialize this record as a single compact JSONL line (without trailing newline).
+    pub fn to_jsonl(&self) -> String {
+        serde_json::to_string(self).expect("RouterTelemetryRecord serialization is infallible")
+    }
+}
+
+fn truncate_chars(s: &str, max_chars: usize) -> (String, bool) {
+    let mut chars = s.chars();
+    let prefix: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        (prefix, true)
+    } else {
+        (prefix, false)
+    }
+}
+
+/// Build a canonical `v:1` [`RouterTelemetryRecord`] from a phonemization pass.
+///
+/// - For [`RouterTelemetryKind::Trace`], returns `None` when `route` is absent or fast-path
+///   (`num_candidates == 0`) so zero-candidate utterances incur no rule comparison or logging.
+/// - For [`RouterTelemetryKind::Flag`], always returns `Some(record)` (even on fast-path or
+///   rule-fallback runs).
+/// - When `route` is non-fast-path and `dict` is provided, computes `rule_disagree` by
+///   comparing `output.normalized` against `normalize_text_with_router(raw_text, dict, None)`.
+#[allow(clippy::too_many_arguments)]
+pub fn build_router_telemetry(
+    raw_text: &str,
+    output: &crate::phonemizer::PhonemizeOutput,
+    route: Option<&RouteResult>,
+    router: Option<&MicroRouter>,
+    dict: Option<&SeaDictionary>,
+    kind: RouterTelemetryKind,
+    include_phonemes: bool,
+    note: Option<&str>,
+) -> Option<RouterTelemetryRecord> {
+    let is_routed = route.is_some_and(|rr| !rr.is_fast_path());
+    if kind == RouterTelemetryKind::Trace && !is_routed {
+        return None;
+    }
+
+    let router_sha = router
+        .map(|r| {
+            let s = r.file_sha256.as_str();
+            s.chars().take(8).collect::<String>()
+        })
+        .unwrap_or_else(|| "none".to_string());
+
+    let decisions: Vec<RouterTelemetryDecision> = route
+        .map(|rr| {
+            rr.decisions
+                .iter()
+                .map(|d| RouterTelemetryDecision {
+                    t: d.text.clone(),
+                    c: d.cand_type.as_str().to_string(),
+                    l: d.label.as_str().to_string(),
+                    p: d.confidence,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let min_conf = decisions
+        .iter()
+        .map(|d| d.p)
+        .fold(1.0f32, f32::min);
+
+    let rule_disagree = if is_routed {
+        if let Some(d) = dict {
+            crate::normalize::normalize_text_with_router(raw_text, d, None)
+                .map(|(norm_rule, _)| norm_rule != output.normalized)
+                .unwrap_or(false)
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+
+    let has_oov = output
+        .warnings
+        .iter()
+        .any(|w| w.starts_with("Spelled OOV token:"));
+
+    let (text, text_trunc) = truncate_chars(raw_text, ROUTER_TELEMETRY_MAX_CHARS);
+    let (norm, norm_trunc) = truncate_chars(&output.normalized, ROUTER_TELEMETRY_MAX_CHARS);
+    let truncated = (text_trunc || norm_trunc).then_some(true);
+
+    let phonemes = if include_phonemes {
+        let joined = output
+            .chunks
+            .iter()
+            .map(|c| c.phonemes.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        Some(joined)
+    } else {
+        None
+    };
+
+    Some(RouterTelemetryRecord {
+        v: ROUTER_TELEMETRY_SCHEMA_VERSION,
+        kind,
+        ts: None,
+        router_sha,
+        frontend_rev: crate::phonemizer::FRONTEND_REVISION.to_string(),
+        text,
+        norm,
+        min_conf,
+        rule_disagree,
+        has_oov,
+        phonemes,
+        note: note.map(ToOwned::to_owned),
+        truncated,
+        decisions,
+    })
+}
+
+/// Transport-agnostic observer sink for [`RouterTelemetryRecord`] events.
+///
+/// Implementations SHOULD be non-blocking (e.g., push to a bounded queue or channel)
+/// because [`RouterTelemetryHub::publish`] invokes sinks synchronously on the caller's thread.
+pub trait TelemetrySink: Send + Sync {
+    fn emit(&self, record: &RouterTelemetryRecord);
+}
+
+impl<F> TelemetrySink for F
+where
+    F: Fn(&RouterTelemetryRecord) + Send + Sync,
+{
+    fn emit(&self, record: &RouterTelemetryRecord) {
+        self(record);
+    }
+}
+
+struct HubInner {
+    next_id: u64,
+    subscribers: Vec<(u64, std::sync::Arc<dyn TelemetrySink>)>,
+}
+
+/// Thread-safe, instance-scoped pub/sub hub for router telemetry (zero global state).
+///
+/// Holds subscribers behind a `std::sync::Mutex` and releases the lock before invoking
+/// sinks, so re-entrant `subscribe`/`unsubscribe` calls inside a sink will not deadlock.
+#[derive(Default)]
+pub struct RouterTelemetryHub {
+    inner: std::sync::Mutex<Option<HubInner>>,
+}
+
+impl RouterTelemetryHub {
+    pub fn new() -> Self {
+        Self {
+            inner: std::sync::Mutex::new(Some(HubInner {
+                next_id: 1,
+                subscribers: Vec::new(),
+            })),
+        }
+    }
+
+    /// Register a sink and return its subscription ID for later [`Self::unsubscribe`].
+    pub fn subscribe(&self, sink: std::sync::Arc<dyn TelemetrySink>) -> u64 {
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let inner = guard.get_or_insert(HubInner {
+            next_id: 1,
+            subscribers: Vec::new(),
+        });
+        let id = inner.next_id;
+        inner.next_id = inner.next_id.wrapping_add(1);
+        inner.subscribers.push((id, sink));
+        id
+    }
+
+    /// Remove a previously registered subscriber. Returns `true` if found and removed.
+    pub fn unsubscribe(&self, id: u64) -> bool {
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(inner) = guard.as_mut() else {
+            return false;
+        };
+        if let Some(pos) = inner.subscribers.iter().position(|(sid, _)| *sid == id) {
+            inner.subscribers.swap_remove(pos);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Current number of registered subscribers.
+    pub fn subscriber_count(&self) -> usize {
+        let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        guard.as_ref().map(|i| i.subscribers.len()).unwrap_or(0)
+    }
+
+    /// Fan out `record` to all current subscribers without holding the internal mutex.
+    pub fn publish(&self, record: &RouterTelemetryRecord) {
+        let snapshot: Vec<std::sync::Arc<dyn TelemetrySink>> = {
+            let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            match guard.as_ref() {
+                Some(inner) => inner.subscribers.iter().map(|(_, s)| s.clone()).collect(),
+                None => Vec::new(),
+            }
+        };
+        for sink in snapshot {
+            sink.emit(record);
+        }
+    }
+}
+
+impl TelemetrySink for RouterTelemetryHub {
+    fn emit(&self, record: &RouterTelemetryRecord) {
+        self.publish(record);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

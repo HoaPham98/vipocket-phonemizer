@@ -1065,6 +1065,39 @@ pub fn phonemize_chunks_with_router(
     Ok((out, route))
 }
 
+/// Normalize, phonemize, and chunk text with an optional [`MicroRouter`] and [`crate::router::TelemetrySink`].
+///
+/// Emits a canonical `v:1` [`crate::router::RouterTelemetryKind::Trace`] record to `sink`
+/// exclusively for routed utterances (`num_candidates > 0`). Fast-path utterances return
+/// `None` for the telemetry record and invoke zero sink emissions.
+pub fn phonemize_chunks_with_telemetry(
+    text: &str,
+    dictionary: &SeaDictionary,
+    vocab: &VocabConfig,
+    router: Option<&MicroRouter>,
+    sink: Option<&dyn crate::router::TelemetrySink>,
+) -> Result<(
+    PhonemizeOutput,
+    Option<RouteResult>,
+    Option<crate::router::RouterTelemetryRecord>,
+)> {
+    let (out, route) = phonemize_chunks_with_router(text, dictionary, vocab, router)?;
+    let record = crate::router::build_router_telemetry(
+        text,
+        &out,
+        route.as_ref(),
+        router,
+        Some(dictionary),
+        crate::router::RouterTelemetryKind::Trace,
+        false,
+        None,
+    );
+    if let (Some(s), Some(rec)) = (sink, record.as_ref()) {
+        s.emit(rec);
+    }
+    Ok((out, route, record))
+}
+
 fn phonemize_from_normalized(
     normalized: &str,
     dictionary: &SeaDictionary,

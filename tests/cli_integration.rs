@@ -133,6 +133,7 @@ fn cli_router_flags_and_low_conf_audit() {
     )
     .expect("write sample md");
     let low_conf_path = tmp_dir.join("low_conf.jsonl");
+    let telemetry_path = tmp_dir.join("telemetry.jsonl");
     let r_out = Command::new(bin)
         .arg("--dict")
         .arg(&dict_path)
@@ -140,6 +141,8 @@ fn cli_router_flags_and_low_conf_audit() {
         .arg(&tmp_dir)
         .arg("--audit-low-conf")
         .arg(&low_conf_path)
+        .arg("--audit-telemetry")
+        .arg(&telemetry_path)
         .output()
         .expect("run embedded router audit");
     assert!(
@@ -151,6 +154,15 @@ fn cli_router_flags_and_low_conf_audit() {
     assert!(stdout.contains("router=on"));
     assert!(stdout.contains("fast_path_paras=1"));
     assert!(low_conf_path.is_file());
+    assert!(telemetry_path.is_file());
+    let tel_raw = fs::read_to_string(&telemetry_path).expect("read telemetry.jsonl");
+    let tel_lines: Vec<&str> = tel_raw.lines().filter(|l| !l.trim().is_empty()).collect();
+    assert_eq!(tel_lines.len(), 1, "fast-path line must be omitted: {tel_raw}");
+    let tel_json: Value = serde_json::from_str(tel_lines[0]).expect("parse telemetry jsonl");
+    assert_eq!(tel_json["v"], 1);
+    assert_eq!(tel_json["kind"], "trace");
+    assert!(tel_json["text"].as_str().unwrap().contains("YAML"));
+    assert!(tel_json["decisions"].as_array().is_some_and(|a| !a.is_empty()));
     let _ = fs::remove_dir_all(&tmp_dir);
 }
 

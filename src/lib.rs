@@ -14,11 +14,14 @@ pub use normalize::{
 };
 pub use phonemizer::{
     adapt_phonemes, compound_reading, encode_phonemes_to_tokens, phonemize_chunks,
-    phonemize_chunks_with_router, FrontendChunk, PhonemizeOutput, VocabConfig, FRONTEND_REVISION,
+    phonemize_chunks_with_router, phonemize_chunks_with_telemetry, FrontendChunk, PhonemizeOutput,
+    VocabConfig, FRONTEND_REVISION,
 };
 pub use router::{
-    CandidateType, MicroRouter, RouteLabel, RouteResult, SpanDecision, SpanInfo,
-    EMBEDDED_ROUTER_V1_BYTES, PINNED_ROUTER_V1_SHA256, SCHEMA_V1_SHA256,
+    build_router_telemetry, CandidateType, MicroRouter, RouteLabel, RouteResult,
+    RouterTelemetryDecision, RouterTelemetryHub, RouterTelemetryKind, RouterTelemetryRecord,
+    SpanDecision, SpanInfo, TelemetrySink, EMBEDDED_ROUTER_V1_BYTES, PINNED_ROUTER_V1_SHA256,
+    ROUTER_TELEMETRY_MAX_CHARS, ROUTER_TELEMETRY_SCHEMA_VERSION, SCHEMA_V1_SHA256,
 };
 
 use thiserror::Error;

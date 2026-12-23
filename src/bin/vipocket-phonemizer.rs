@@ -8,8 +8,9 @@ use std::process;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vipocket_phonemizer::{
-    phonemize_chunks_with_router, FrontendChunk, MicroRouter, SeaDictionary, SpanDecision,
-    VocabConfig, FRONTEND_REVISION, NORMALIZER_REVISION,
+    build_router_telemetry, phonemize_chunks_with_router, FrontendChunk, MicroRouter,
+    RouterTelemetryKind, SeaDictionary, SpanDecision, VocabConfig, FRONTEND_REVISION,
+    NORMALIZER_REVISION,
 };
 
 #[derive(Debug, Deserialize)]
@@ -81,6 +82,7 @@ struct CliArgs {
     update_golden: bool,
     audit_dir: Option<PathBuf>,
     audit_low_conf: Option<PathBuf>,
+    audit_telemetry: Option<PathBuf>,
     dump_router_decisions: bool,
     bench_jsonl: Option<PathBuf>,
 }
@@ -89,7 +91,7 @@ fn print_usage() {
     println!(
         "Usage: vipocket-phonemizer [--dict path/to/sea_g2p.bin] [--vocab path/to/vocab.json] \
          [--router path/to/router_v1.bin | --no-router] [--max-chunk-phonemes N] [--text \"...\"] \
-         [--test test_cases.json [--update-golden]] [--audit-dir dir [--audit-low-conf out.jsonl]] \
+         [--test test_cases.json [--update-golden]] [--audit-dir dir [--audit-low-conf out.jsonl] [--audit-telemetry telemetry.jsonl]] \
          [--dump-router-decisions] [--bench-jsonl file.jsonl]"
     );
 }
@@ -107,6 +109,7 @@ fn parse_args() -> std::result::Result<CliArgs, String> {
         update_golden: false,
         audit_dir: None,
         audit_low_conf: None,
+        audit_telemetry: None,
         dump_router_decisions: false,
         bench_jsonl: None,
     };
@@ -172,6 +175,12 @@ fn parse_args() -> std::result::Result<CliArgs, String> {
                     .next()
                     .ok_or_else(|| "Missing value for --audit-low-conf".to_string())?;
                 out.audit_low_conf = Some(PathBuf::from(val));
+            }
+            "--audit-telemetry" => {
+                let val = args
+                    .next()
+                    .ok_or_else(|| "Missing value for --audit-telemetry".to_string())?;
+                out.audit_telemetry = Some(PathBuf::from(val));
             }
             "--dump-router-decisions" => {
                 out.dump_router_decisions = true;
@@ -442,6 +451,7 @@ fn run_audit_dir(
     vocab: &VocabConfig,
     router: Option<&MicroRouter>,
     low_conf_path: Option<&Path>,
+    telemetry_path: Option<&Path>,
 ) -> std::result::Result<i32, String> {
     if !dir.is_dir() {
         return Err(format!("Audit directory not found: {}", dir.display()));
@@ -459,6 +469,20 @@ fn run_audit_dir(
             }
             let f = fs::File::create(p)
                 .map_err(|e| format!("Failed to create low-conf log {}: {e}", p.display()))?;
+            Some(io::BufWriter::new(f))
+        }
+        None => None,
+    };
+
+    let mut telemetry_writer = match telemetry_path {
+        Some(p) => {
+            if let Some(parent) = p.parent() {
+                if !parent.as_os_str().is_empty() {
+                    let _ = fs::create_dir_all(parent);
+                }
+            }
+            let f = fs::File::create(p)
+                .map_err(|e| format!("Failed to create telemetry log {}: {e}", p.display()))?;
             Some(io::BufWriter::new(f))
         }
         None => None,
@@ -486,6 +510,23 @@ fn run_audit_dir(
             match phonemize_chunks_with_router(para, dict, vocab, router) {
                 Ok((out, rr_opt)) => {
                     if let Some(rr) = rr_opt {
+                        if let Some(tw) = telemetry_writer.as_mut() {
+                            if let Some(rec) = build_router_telemetry(
+                                para,
+                                &out,
+                                Some(&rr),
+                                router,
+                                Some(dict),
+                                RouterTelemetryKind::Trace,
+                                false,
+                                None,
+                            ) {
+                                tw.write_all(rec.to_jsonl().as_bytes())
+                                    .map_err(|e| format!("Failed writing telemetry JSONL: {e}"))?;
+                                tw.write_all(b"\n")
+                                    .map_err(|e| format!("Failed writing telemetry newline: {e}"))?;
+                            }
+                        }
                         if rr.is_fast_path() {
                             fast_path_paras += 1;
                         }
@@ -542,6 +583,9 @@ fn run_audit_dir(
     }
     if let Some(mut w) = low_conf_writer {
         w.flush().map_err(|e| format!("Failed flushing low-conf log: {e}"))?;
+    }
+    if let Some(mut w) = telemetry_writer {
+        w.flush().map_err(|e| format!("Failed flushing telemetry log: {e}"))?;
     }
 
     println!(
@@ -795,6 +839,7 @@ fn main() {
             &vocab,
             router.as_ref(),
             args.audit_low_conf.as_deref(),
+            args.audit_telemetry.as_deref(),
         )
     } else if let Some(text) = &args.text {
         match phonemize_chunks_with_router(text, &dict, &vocab, router.as_ref()) {
