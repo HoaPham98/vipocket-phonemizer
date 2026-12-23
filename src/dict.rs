@@ -259,8 +259,23 @@ mod tests {
     use super::*;
 
     fn load_dict() -> SeaDictionary {
-        SeaDictionary::from_file(Path::new("../ViPocket-TTS/frontend/sea_g2p.bin"))
-            .expect("load sea_g2p.bin")
+        let dict_path = std::env::var("SEA_G2P_BIN")
+            .ok()
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_file())
+            .or_else(|| {
+                [
+                    "sea_g2p.bin",
+                    "../ViPocket-TTS/frontend/sea_g2p.bin",
+                    "../onas-audio/crates/tts_core/assets/sea_g2p.bin",
+                ]
+                .into_iter()
+                .map(Path::new)
+                .find(|p| p.is_file())
+                .map(Path::to_path_buf)
+            })
+            .expect("Could not find sea_g2p.bin; set SEA_G2P_BIN.");
+        SeaDictionary::from_file(&dict_path).expect("load sea_g2p.bin")
     }
 
     #[test]
