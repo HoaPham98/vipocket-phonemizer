@@ -19,12 +19,15 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64
-            args: --release --out dist --compatibility manylinux2014
+            manylinux: "2014"
+            args: --release --out dist
           - os: windows-latest
             target: x64
+            manylinux: ""
             args: --release --out dist
-          - os: macos-14
+          - os: macos-latest
             target: aarch64
+            manylinux: ""
             args: --release --out dist
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +40,7 @@ jobs:
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux || 'auto' }}
           args: ${{ matrix.args }}
           sccache: "true"
 
