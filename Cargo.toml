@@ -1,6 +1,6 @@
 [package]
 name = "vipocket-phonemizer"
-version = "0.6.1"
+version = "0.6.2"
 edition = "2021"
 license = "Apache-2.0"
 description = "Bilingual Vietnamese-English G2P phonemizer and VITS tokenizer for ViPocket-TTS (Rust single source of truth)."
@@ -9,12 +9,21 @@ readme = "README.md"
 keywords = ["tts", "phonemizer", "g2p", "vietnamese", "ipa"]
 categories = ["text-processing", "multimedia::audio"]
 
+[lib]
+name = "vipocket_phonemizer"
+crate-type = ["rlib", "cdylib"]
+
 [[bin]]
 name = "vipocket-phonemizer"
 path = "src/bin/vipocket-phonemizer.rs"
 
+[features]
+default = []
+python = ["dep:pyo3"]
+
 [dependencies]
 fancy-regex = "0.14"
+pyo3 = { version = "0.24", features = ["extension-module", "abi3-py311"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

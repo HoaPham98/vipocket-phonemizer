@@ -6,6 +6,8 @@
 pub mod dict;
 pub mod normalize;
 pub mod phonemizer;
+#[cfg(feature = "python")]
+mod python;
 pub mod router;
 
 pub use dict::{DictLookupResult, SeaDictionary, WordFlags};

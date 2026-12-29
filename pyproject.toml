@@ -1,0 +1,16 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "vipocket-phonemizer"
+version = "0.6.2"
+description = "Bilingual Vietnamese-English G2P phonemizer and VITS tokenizer for ViPocket-TTS."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+
+[tool.maturin]
+module-name = "vipocket_phonemizer"
+features = ["python"]
+bindings = "pyo3"
